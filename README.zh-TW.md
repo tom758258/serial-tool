@@ -60,7 +60,7 @@ scripts/                   # Windows Build、Release Acceptance 與 Help 產生�
 
 ### Windows 發行版（x64）
 
-取得 Windows 發行套件後，先解壓縮至資料夾。執行 `Serial Tool.exe` 啟動桌面介面；使用 CLI 時，在同一資料夾開啟 PowerShell 並執行 `.\serial-tool.exe --help`。套件包含兩個免安裝 EXE 與授權資訊；Desktop 仍需要系統提供的 Microsoft Edge WebView2 Runtime。兩種介面均內建英文及繁體中文離線說明。
+取得 Windows 發行套件後，解壓縮 `serial-tool-<version>-windows-x64.zip`。若從 Release Acceptance Action 下載，先解壓縮外層 `serial-tool-release-acceptance-<short-commit>.zip`，並使用 `checksums.txt` 驗證內層 ZIP 的 SHA-256。內層 ZIP 解壓縮後會產生 `serial-tool-<version>/` 資料夾。執行 `Serial Tool.exe` 啟動桌面介面；使用 CLI 時，在同一資料夾開啟 PowerShell 並執行 `.\serial-tool.exe --help`。套件包含兩個免安裝 EXE 與授權資訊；Desktop 仍需要系統提供的 Microsoft Edge WebView2 Runtime。兩種介面均內建英文及繁體中文離線說明。
 
 ### 從原始碼建置
 
@@ -95,7 +95,7 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 
 一般開發沿用既有 Linux／Windows Rust 與 Desktop CI；預設不需要實體硬體。聚焦驗證及測試選擇請參閱 [AGENTS.md](AGENTS.md) 與 [Testing Guidelines](docs/testing-guidelines.md)。
 
-**僅在 Windows 正式發布候選版本**，於既有 GitHub 手動 **Build Windows CLI and Desktop** Action 選擇 **release-acceptance**，或於乾淨且已提交的 HEAD 本機執行 `.\scripts\release-acceptance.ps1`。Action 預設 **build**，維持原本單純建置流程。腳本重用 `build-all.ps1`，比對版本、驗證雙 EXE 與無硬體 CLI Smoke，並在被 Git 忽略的 `release/`、`reports/` 目錄產生授權聲明、SHA-256 與 PASS／FAIL 報告。這不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
+**僅在 Windows 正式發布候選版本**，於既有 GitHub 手動 **Build Windows CLI and Desktop** Action 選擇 **release-acceptance**，或於乾淨且已提交的 HEAD 本機執行 `.\scripts\release-acceptance.ps1`。Action 預設 **build**，維持原本單純建置流程。腳本重用 `build-all.ps1`，比對版本、驗證雙 EXE 與無硬體 CLI Smoke，並建立包含雙 EXE 與授權資訊的版本化 Windows ZIP。腳本驗證壓縮檔的檔案結構與內容，在被 Git 忽略的 `release/` 目錄以 `checksums.txt` 記錄 ZIP 的 SHA-256，另於被 Git 忽略的 `reports/` 目錄產生 PASS／FAIL 報告。Action 的發布候選 Artifact 名稱使用 Git Commit 短編號，驗收證據仍保留 Run ID 與 Attempt。這不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
 
 ## 文件導覽
 

@@ -133,34 +133,66 @@ try {
         $script:CandidateDir = Join-Path $repoRoot ("release\" + $name)
         if (Test-Path -LiteralPath $script:CandidateDir) { throw "Release directory already exists." }
         New-Item -ItemType Directory -Path $script:CandidateDir -Force | Out-Null
-        foreach ($name in @("serial-tool.exe", "Serial Tool.exe")) {
-            Copy-Item -LiteralPath (Join-Path $repoRoot ("dist\windows-x64\" + $name)) -Destination (Join-Path $script:CandidateDir $name) -ErrorAction Stop
+
+        $payloadName = "serial-tool-$($script:Version)"
+        $payloadDir = Join-Path $script:CandidateDir $payloadName
+        $zipPath = Join-Path $script:CandidateDir "$payloadName-windows-x64.zip"
+        $files = [ordered]@{
+            "serial-tool.exe" = "dist/windows-x64/serial-tool.exe"
+            "Serial Tool.exe" = "dist/windows-x64/Serial Tool.exe"
+            "LICENSE" = "LICENSE"
+            "THIRD_PARTY_NOTICES.txt" = "THIRD_PARTY_NOTICES.txt"
+            "licenses/MPL-2.0.txt" = "licenses/MPL-2.0.txt"
         }
-        foreach ($name in @("LICENSE", "THIRD_PARTY_NOTICES.txt")) {
-            Copy-Item -LiteralPath (Join-Path $repoRoot $name) -Destination (Join-Path $script:CandidateDir $name) -ErrorAction Stop
+        foreach ($relative in $files.Keys) {
+            $destination = Join-Path $payloadDir $relative
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $repoRoot $files[$relative]) -Destination $destination -ErrorAction Stop
         }
-        $licenseDir = Join-Path $script:CandidateDir "licenses"
-        New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $repoRoot "licenses\MPL-2.0.txt") -Destination (Join-Path $licenseDir "MPL-2.0.txt") -ErrorAction Stop
+
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory(
+            $payloadDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true
+        )
+
+        # Validate the actual ZIP payload, including its versioned root and
+        # the bytes of the two built EXEs and all required license files.
+        $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        try {
+            $entries = @($archive.Entries | Where-Object {
+                -not $_.FullName.EndsWith('/') -and -not $_.FullName.EndsWith('\')
+            })
+            if ($entries.Count -ne $files.Count) { throw "Unexpected ZIP file count." }
+            foreach ($relative in $files.Keys) {
+                $entryName = "$payloadName/$relative"
+                $matches = @($entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $entryName })
+                if ($matches.Count -ne 1 -or $matches[0].Length -eq 0) {
+                    throw "Missing, duplicate, or empty ZIP entry: $entryName"
+                }
+                $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $repoRoot $files[$relative])).Hash
+                $stream = $matches[0].Open()
+                try {
+                    $entryHash = (Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash
+                    if ($entryHash -cne $sourceHash) { throw "ZIP entry checksum mismatch: $entryName" }
+                } finally {
+                    $stream.Dispose()
+                }
+            }
+        } finally {
+            $archive.Dispose()
+        }
+        Remove-Item -LiteralPath $payloadDir -Recurse -Force
     }
     Invoke-Step "checksums" {
-        $files = @("serial-tool.exe", "Serial Tool.exe", "LICENSE",
-            "THIRD_PARTY_NOTICES.txt", "licenses\MPL-2.0.txt")
-        $lines = @()
-        foreach ($name in $files) {
-            $path = Join-Path $script:CandidateDir $name
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-            $lines += "$hash  $($name.Replace('\', '/'))"
-        }
+        $name = "serial-tool-$($script:Version)-windows-x64.zip"
+        $path = Join-Path $script:CandidateDir $name
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
         $checksumPath = Join-Path $script:CandidateDir "checksums.txt"
-        [IO.File]::WriteAllLines($checksumPath, [string[]]$lines, ([System.Text.UTF8Encoding]::new($false)))
+        [IO.File]::WriteAllLines($checksumPath, [string[]]@("$hash  $name"), ([System.Text.UTF8Encoding]::new($false)))
         $savedLines = @(Get-Content -LiteralPath $checksumPath)
-        if ($savedLines.Count -ne $files.Count) { throw "Checksum file has unexpected entries." }
-        foreach ($name in $files) {
-            $path = Join-Path $script:CandidateDir $name
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-            $entry = "$hash  $($name.Replace('\', '/'))"
-            if ($savedLines -cnotcontains $entry) { throw "Checksum mismatch: $name" }
+        $verifiedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+        if ($savedLines.Count -ne 1 -or $savedLines[0] -cne "$verifiedHash  $name") {
+            throw "Checksum mismatch: $name"
         }
     }
     Invoke-Step "source-unchanged" {

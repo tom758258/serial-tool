@@ -60,7 +60,7 @@ Exact dependency versions are defined by the Cargo and npm manifests/lockfiles.
 
 ### Windows release (x64)
 
-When a Windows release package is available, extract it to a folder. Run `Serial Tool.exe` for the Desktop, or open PowerShell in that folder and run `.\serial-tool.exe --help` for CLI commands. The package contains two standalone EXEs and license notices; no installer is required. Desktop requires the system Microsoft Edge WebView2 Runtime. Both interfaces include English and Traditional Chinese offline Help.
+When a Windows release package is available, extract the `serial-tool-<version>-windows-x64.zip` package. If downloaded from the Release Acceptance Action, first extract the outer `serial-tool-release-acceptance-<short-commit>.zip` artifact and use `checksums.txt` to verify the inner ZIP's SHA-256. The inner ZIP extracts to a `serial-tool-<version>/` folder. Run `Serial Tool.exe` for the Desktop, or open PowerShell in that folder and run `.\serial-tool.exe --help` for CLI commands. The package contains two standalone EXEs and license notices; no installer is required. Desktop requires the system Microsoft Edge WebView2 Runtime. Both interfaces include English and Traditional Chinese offline Help.
 
 ### Build from source
 
@@ -95,7 +95,7 @@ The root Cargo workspace contains Core and CLI; `apps/desktop/src-tauri` is a se
 
 Routine development uses the existing Linux/Windows Rust and Desktop CI. Tests run without physical hardware by default; see [AGENTS.md](AGENTS.md) and [Testing Guidelines](docs/testing-guidelines.md) for focused checks.
 
-For a **Windows release candidate only**, select **release-acceptance** in the existing manual **Build Windows CLI and Desktop** GitHub Action, or run `.\scripts\release-acceptance.ps1` from a clean, committed HEAD locally. The Action defaults to the original **build** mode. The script reuses `build-all.ps1`, verifies versions and both built EXEs with hardware-free CLI smoke checks, and stages license notices, SHA-256 checksums, and a PASS/FAIL report under ignored `release/` and `reports/` directories. This does not test real COM devices, external TCP equipment, or GUI interaction and does not create a tag or GitHub Release.
+For a **Windows release candidate only**, select **release-acceptance** in the existing manual **Build Windows CLI and Desktop** GitHub Action, or run `.\scripts\release-acceptance.ps1` from a clean, committed HEAD locally. The Action defaults to the original **build** mode. The script reuses `build-all.ps1`, verifies versions and both built EXEs with hardware-free CLI smoke checks, and creates a versioned Windows ZIP containing both EXEs and license notices. It verifies the archive's file layout and contents and writes a SHA-256 checksum of the ZIP in `checksums.txt` under ignored `release/`, with a separate PASS/FAIL report under ignored `reports/`. The Action names the release candidate artifact using the short Git commit SHA; acceptance evidence retains the run ID and attempt. This does not test real COM devices, external TCP equipment, or GUI interaction and does not create a tag or GitHub Release.
 
 ## Documentation
 
