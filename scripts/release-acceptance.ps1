@@ -9,7 +9,7 @@ $reportDir = Join-Path $repoRoot ("reports\release-acceptance\" + $runId)
 New-Item -ItemType Directory -Path $reportDir -Force | Out-Null
 $script:Steps = @(
     "git-source", "required-tools", "versions", "required-files", "build-windows",
-    "artifacts", "cli-smoke", "stage-release", "checksums", "source-unchanged"
+    "artifacts", "stage-release", "checksums", "cli-smoke", "source-unchanged"
 ) | ForEach-Object {
     [pscustomobject]@{ name = $_; result = "NOT RUN"; error = $null }
 }
@@ -104,63 +104,51 @@ try {
             if ((Get-Item -LiteralPath $file).Length -eq 0) { throw "Empty EXE: $file" }
         }
     }
-    Invoke-Step "cli-smoke" {
-        $versionText = Invoke-Checked $script:CliExe @("--version")
-        if ($versionText -cne "serial-tool $script:Version") { throw "Unexpected CLI version: $versionText" }
-
-        $helpText = Invoke-Checked $script:CliExe @("--help")
-        if (-not $helpText.Contains("user-guide")) { throw "CLI help missing user-guide." }
-        $null = Invoke-Checked $script:CliExe @("user-guide", "--help")
-
-        $manifest = (Invoke-Checked $script:CliExe @("manifest", "--json")) | ConvertFrom-Json
-        if ($manifest.schema_version -ne 2 -or $manifest.tool_id -cne "serial") {
-            throw "Unexpected CLI manifest contract."
-        }
-
-        $dryRunText = Invoke-Checked $script:CliExe @(
-            "send", "--port", "COM4", "--baud", "115200",
-            "--hex", "AA 55", "--dry-run", "--json"
-        )
-        $dryRun = $dryRunText | ConvertFrom-Json
-        if ($dryRun.ok -ne $true -or $dryRun.event -cne "dry_run" -or
-            $dryRun.performs_serial_io -ne $false -or $dryRun.tx_hex -cne "aa55") {
-            throw "Unexpected dry-run result or I/O safety declaration."
-        }
-    }
     Invoke-Step "stage-release" {
+        . (Join-Path $PSScriptRoot "release-package.ps1")
         $shortCommit = $script:Commit.Substring(0, 8)
         $name = "serial-tool-$script:Version-windows-x64-$shortCommit-$runId"
-        $script:CandidateDir = Join-Path $repoRoot ("release\" + $name)
-        if (Test-Path -LiteralPath $script:CandidateDir) { throw "Release directory already exists." }
-        New-Item -ItemType Directory -Path $script:CandidateDir -Force | Out-Null
-        foreach ($name in @("serial-tool.exe", "Serial Tool.exe")) {
-            Copy-Item -LiteralPath (Join-Path $repoRoot ("dist\windows-x64\" + $name)) -Destination (Join-Path $script:CandidateDir $name) -ErrorAction Stop
-        }
-        foreach ($name in @("LICENSE", "THIRD_PARTY_NOTICES.txt")) {
-            Copy-Item -LiteralPath (Join-Path $repoRoot $name) -Destination (Join-Path $script:CandidateDir $name) -ErrorAction Stop
-        }
-        $licenseDir = Join-Path $script:CandidateDir "licenses"
-        New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $repoRoot "licenses\MPL-2.0.txt") -Destination (Join-Path $licenseDir "MPL-2.0.txt") -ErrorAction Stop
+        $candidate = Join-Path $repoRoot ("release\" + $name)
+        if (Test-Path -LiteralPath $candidate) { throw "Release directory already exists." }
+        New-Item -ItemType Directory -Path $candidate -Force | Out-Null
+        $script:CandidateDir = $candidate
+        New-SerialReleasePackage -RepoRoot $repoRoot -CandidateDir $script:CandidateDir -Version $script:Version
     }
     Invoke-Step "checksums" {
-        $files = @("serial-tool.exe", "Serial Tool.exe", "LICENSE",
-            "THIRD_PARTY_NOTICES.txt", "licenses\MPL-2.0.txt")
-        $lines = @()
-        foreach ($name in $files) {
-            $path = Join-Path $script:CandidateDir $name
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-            $lines += "$hash  $($name.Replace('\', '/'))"
-        }
-        $checksumPath = Join-Path $script:CandidateDir "checksums.txt"
-        [IO.File]::WriteAllLines($checksumPath, [string[]]$lines, ([System.Text.UTF8Encoding]::new($false)))
-        $savedLines = @(Get-Content -LiteralPath $checksumPath)
-        if ($savedLines.Count -ne $files.Count) { throw "Checksum file has unexpected entries." }
-        foreach ($name in $files) {
-            $path = Join-Path $script:CandidateDir $name
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-            $entry = "$hash  $($name.Replace('\', '/'))"
-            if ($savedLines -cnotcontains $entry) { throw "Checksum mismatch: $name" }
+        . (Join-Path $PSScriptRoot "release-package.ps1")
+        Assert-SerialReleasePackage -RepoRoot $repoRoot -CandidateDir $script:CandidateDir -Version $script:Version
+    }
+    Invoke-Step "cli-smoke" {
+        $extractDir = Join-Path $reportDir "extracted"
+        $zipPath = Join-Path $script:CandidateDir "serial-tool-$script:Version-windows-x64.zip"
+        try {
+            Expand-Archive -LiteralPath $zipPath -DestinationPath $extractDir
+            $packagedCli = Join-Path $extractDir "serial-tool-$script:Version/serial-tool.exe"
+            $versionText = Invoke-Checked $packagedCli @("--version")
+            if ($versionText -cne "serial-tool $script:Version") { throw "Unexpected CLI version: $versionText" }
+
+            $helpText = Invoke-Checked $packagedCli @("--help")
+            if (-not $helpText.Contains("user-guide")) { throw "CLI help missing user-guide." }
+            $null = Invoke-Checked $packagedCli @("user-guide", "--help")
+
+            $manifest = (Invoke-Checked $packagedCli @("manifest", "--json")) | ConvertFrom-Json
+            if ($manifest.schema_version -ne 2 -or $manifest.tool_id -cne "serial") {
+                throw "Unexpected CLI manifest contract."
+            }
+
+            $dryRunText = Invoke-Checked $packagedCli @(
+                "send", "--port", "COM4", "--baud", "115200",
+                "--hex", "AA 55", "--dry-run", "--json"
+            )
+            $dryRun = $dryRunText | ConvertFrom-Json
+            if ($dryRun.ok -ne $true -or $dryRun.event -cne "dry_run" -or
+                $dryRun.performs_serial_io -ne $false -or $dryRun.tx_hex -cne "aa55") {
+                throw "Unexpected dry-run result or I/O safety declaration."
+            }
+        } finally {
+            if (Test-Path -LiteralPath $extractDir) {
+                Remove-Item -LiteralPath $extractDir -Recurse -Force
+            }
         }
     }
     Invoke-Step "source-unchanged" {

@@ -1,0 +1,94 @@
+# Shared Windows release package creation and verification.
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function Get-SerialReleasePayload {
+    param([string]$RepoRoot)
+    return [ordered]@{
+        'serial-tool.exe' = Join-Path $RepoRoot 'dist/windows-x64/serial-tool.exe'
+        'Serial Tool.exe' = Join-Path $RepoRoot 'dist/windows-x64/Serial Tool.exe'
+        'LICENSE' = Join-Path $RepoRoot 'LICENSE'
+        'THIRD_PARTY_NOTICES.txt' = Join-Path $RepoRoot 'THIRD_PARTY_NOTICES.txt'
+        'licenses/MPL-2.0.txt' = Join-Path $RepoRoot 'licenses/MPL-2.0.txt'
+    }
+}
+
+function New-SerialReleasePackage {
+    param([string]$RepoRoot, [string]$CandidateDir, [string]$Version)
+    $bundleName = "serial-tool-$Version"
+    $bundleDir = Join-Path $CandidateDir $bundleName
+    $zipName = "$bundleName-windows-x64.zip"
+    $zipPath = Join-Path $CandidateDir $zipName
+    if (@(Get-ChildItem -LiteralPath $CandidateDir -Force).Count -ne 0) {
+        throw "Release candidate directory must be empty."
+    }
+    try {
+        $payload = Get-SerialReleasePayload -RepoRoot $RepoRoot
+        foreach ($name in $payload.Keys) {
+            $destination = Join-Path $bundleDir $name
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Copy-Item -LiteralPath $payload[$name] -Destination $destination -ErrorAction Stop
+        }
+        [IO.Compression.ZipFile]::CreateFromDirectory(
+            $bundleDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
+    } finally {
+        if (Test-Path -LiteralPath $bundleDir) {
+            Remove-Item -LiteralPath $bundleDir -Recurse -Force
+        }
+    }
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllLines(
+        (Join-Path $CandidateDir 'checksums.txt'), [string[]]@("$hash  $zipName"),
+        [System.Text.UTF8Encoding]::new($false))
+}
+
+function Assert-SerialReleasePackage {
+    param([string]$RepoRoot, [string]$CandidateDir, [string]$Version)
+    $bundleName = "serial-tool-$Version"
+    $zipName = "$bundleName-windows-x64.zip"
+    $zipPath = Join-Path $CandidateDir $zipName
+    $checksumPath = Join-Path $CandidateDir 'checksums.txt'
+    $entries = @(Get-ChildItem -LiteralPath $CandidateDir -Force)
+    $expected = @($zipName, 'checksums.txt')
+    if ($entries.Count -ne $expected.Count -or
+        @($entries | Where-Object { $_.PSIsContainer -or $_.Name -cnotin $expected -or $_.Length -eq 0 }).Count -ne 0) {
+        throw "Release candidate must contain exactly the Windows ZIP and checksums.txt."
+    }
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+    $lines = @(Get-Content -LiteralPath $checksumPath)
+    if ($lines.Count -ne 1 -or $lines[0] -cne "$hash  $zipName") {
+        throw "Windows ZIP checksum mismatch."
+    }
+
+    $payload = Get-SerialReleasePayload -RepoRoot $RepoRoot
+    $expectedFiles = @($payload.Keys | ForEach-Object { "$bundleName/$_" })
+    $allowedDirectories = @("$bundleName/", "$bundleName/licenses/")
+    $seen = @()
+    $files = @()
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($entry in $archive.Entries) {
+            $name = $entry.FullName.Replace('\', '/')
+            if ($seen -ccontains $name) { throw "Duplicate ZIP entry: $name" }
+            $seen += $name
+            if ($name -cin $allowedDirectories -and $entry.Length -eq 0) { continue }
+            if ($name -cnotin $expectedFiles -or $entry.Length -eq 0) {
+                throw "Unexpected or empty ZIP entry: $name"
+            }
+            $relative = $name.Substring($bundleName.Length + 1)
+            $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $payload[$relative]).Hash
+            $stream = $entry.Open()
+            try {
+                $entryHash = (Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash
+            } finally {
+                $stream.Dispose()
+            }
+            if ($entryHash -cne $sourceHash) { throw "ZIP payload mismatch: $name" }
+            $files += $name
+        }
+        if ($files.Count -ne $expectedFiles.Count) { throw "Incomplete Windows ZIP payload." }
+    } finally {
+        $archive.Dispose()
+    }
+}

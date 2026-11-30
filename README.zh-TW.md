@@ -95,7 +95,7 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 
 一般開發沿用既有 Linux／Windows Rust 與 Desktop CI；預設不需要實體硬體。聚焦驗證及測試選擇請參閱 [AGENTS.md](AGENTS.md) 與 [Testing Guidelines](docs/testing-guidelines.md)。
 
-**僅在 Windows 正式發布候選版本**，於既有 GitHub 手動 **Build Windows CLI and Desktop** Action 選擇 **release-acceptance**，或於乾淨且已提交的 HEAD 本機執行 `.\scripts\release-acceptance.ps1`。Action 預設 **build**，維持原本單純建置流程。腳本重用 `build-all.ps1`，比對版本、驗證雙 EXE 與無硬體 CLI Smoke，並在被 Git 忽略的 `release/`、`reports/` 目錄產生授權聲明、SHA-256 與 PASS／FAIL 報告。這不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
+**僅在 Windows 正式發布候選版本**，於既有 GitHub 手動 **Build Windows CLI and Desktop** Action 選擇 **release-acceptance**，或於乾淨且已提交的 HEAD 本機執行 `.\scripts\release-acceptance.ps1`。Action 預設 **build**，維持原本單純建置流程。腳本重用 `build-all.ps1`，比對版本、驗證雙 EXE，在被 Git 忽略的 `release/` 目錄產生 `serial-tool-<version>-windows-x64.zip` 與其 SHA-256 `checksums.txt`，並於被 Git 忽略的 `reports/` 目錄產生 PASS／FAIL 報告。Windows ZIP 包含 `serial-tool-<version>/` 資料夾、雙 EXE 及授權聲明；驗收比對封裝內容與建置、來源檔案，並對解壓縮後的 CLI 執行無硬體 Smoke 檢查。Action 以 `serial-tool-release-acceptance-<short-commit>.zip` 提供已驗收的 ZIP 與 Checksum，驗收證據仍以獨立、依 Run 區分的 Artifact 提供。這不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
 
 ## 文件導覽
 
