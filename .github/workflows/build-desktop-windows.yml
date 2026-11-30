@@ -82,7 +82,7 @@ jobs:
           if ($report.ok -ne $true -or $report.source_commit -cne $commit -or
               $report.project_version -cne $versionMatch.Groups[1].Value -or $report.hardware_touched -ne $false -or
               $report.failed_step -or $report.failure) { throw "Invalid acceptance report identity or status." }
-          $requiredSteps = @('git-source','required-tools','versions','required-files','build-windows','artifacts','cli-smoke','stage-release','checksums','source-unchanged')
+          $requiredSteps = @('git-source','required-tools','versions','required-files','build-windows','artifacts','stage-release','checksums','cli-smoke','source-unchanged')
           $passed = @($report.steps | Where-Object { $_.result -ceq 'PASS' } | ForEach-Object { $_.name })
           if ($passed.Count -ne $requiredSteps.Count -or @($requiredSteps | Where-Object { $_ -cnotin $passed }).Count -ne 0) {
             throw "Incomplete acceptance steps."
@@ -92,19 +92,11 @@ jobs:
           if (-not $candidate.StartsWith($releaseRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
             throw "Accepted candidate is outside release/."
           }
-          $names = @('serial-tool.exe','Serial Tool.exe','LICENSE','THIRD_PARTY_NOTICES.txt','licenses/MPL-2.0.txt')
-          $checksumFile = Join-Path $candidate 'checksums.txt'
-          if (-not (Test-Path -LiteralPath $checksumFile -PathType Leaf)) { throw "Missing checksums.txt." }
-          $entries = @(Get-Content -LiteralPath $checksumFile)
-          if ($entries.Count -ne $names.Count) { throw "Incomplete checksum file." }
-          foreach ($name in $names) {
-            $path = Join-Path $candidate $name
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
-              throw "Missing or empty release file: $name"
-            }
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-            if ($entries -cnotcontains "$hash  $name") { throw "Checksum mismatch: $name" }
-          }
+          . ./scripts/release-package.ps1
+          Assert-SerialReleasePackage -RepoRoot $PWD.Path -CandidateDir $candidate -Version $report.project_version
+          $shortSha = (git rev-parse --short=7 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $shortSha) { throw "Unable to determine short commit SHA." }
+          "short_sha=$shortSha" >> $env:GITHUB_OUTPUT
           "candidate_dir=$candidate" >> $env:GITHUB_OUTPUT
 
       - name: Upload ordinary Windows EXEs
@@ -121,7 +113,7 @@ jobs:
         if: inputs.build_mode == 'release-acceptance'
         uses: actions/upload-artifact@v4
         with:
-          name: serial-tool-release-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          name: serial-tool-release-acceptance-${{ steps.acceptance.outputs.short_sha }}
           path: ${{ steps.acceptance.outputs.candidate_dir }}/
           if-no-files-found: error
           retention-days: 30

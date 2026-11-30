@@ -34,16 +34,21 @@ jobs:
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
-      - name: Check release acceptance PowerShell syntax
+      - name: Check release acceptance PowerShell syntax and package contract
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $tokens = $null
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile('scripts/release-acceptance.ps1', [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            throw (($errors | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine)
+          foreach ($path in @('scripts/release-acceptance.ps1', 'scripts/release-package.ps1', 'scripts/test-release-package.ps1')) {
+            [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              throw (($errors | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine)
+            }
           }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-release-package.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Windows release package smoke check failed." }
+          & ./scripts/test-release-package.ps1
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test
