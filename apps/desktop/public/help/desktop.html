@@ -55,138 +55,313 @@
 <p>On Windows, install the system Microsoft Edge WebView2 Runtime. If it is missing, the application offers to open the official download page and exits without creating a Tauri window; it does not install WebView2. Start <code>Serial Tool.exe</code> from the Windows release folder.</p>
 <p>The main areas are <strong>Connection Setup</strong>, <strong>Terminal</strong>, and <strong>Sequence</strong>. Choose COM or TCP and Live or Simulation before connecting. Desktop Simulation uses only <code>loopback-v1</code>; <code>periodic-rx-v1</code> is for Streaming Simulation Workers and is not a Desktop mode.</p>
 <h2 id="language">Language</h2>
-<p>The top-right Language control switches between English and Traditional Chinese without reloading.
-The displayed name is the current language. The selected language is remembered locally
-(<code>serial-tool.locale</code>); the first launch uses the WebView language preference, with English
-as fallback. Language and Appearance are independent. Appearance supports System,
-Light, and Dark modes. Switching language never changes
-device connectivity, terminal bytes, Sequence data, or exported file formats.
-Core/CLI/Worker diagnostics and machine-readable data are not translated.</p>
+<ul>
+<li><strong>Language:</strong> The top-right Language control switches between English and Traditional Chinese without reloading. The displayed name is the current language.</li>
+<li><strong>Preference:</strong> The selected language is remembered locally (<code>serial-tool.locale</code>); the first launch uses the WebView language preference, with English as fallback.</li>
+<li><strong>Appearance:</strong> Language and Appearance are independent. Appearance supports System, Light, and Dark modes.</li>
+<li><strong>Unchanged data:</strong> Switching language never changes device connectivity, terminal bytes, Sequence data, or exported file formats. Core/CLI/Worker diagnostics and machine-readable data are not translated.</li>
+</ul>
 <h2 id="offline-help">Offline Help</h2>
-<p>Select <strong>Help</strong> at the top right to open the built-in offline guide in a separate window. Its language and appearance (System, Light, or Dark) follow the current Desktop settings; Help has no separate language selector. After changing the language or appearance in the main window, select <strong>Help</strong> again to update the existing window. If nothing changed, Help is focused without reloading the current chapter. The guide works offline without requiring GitHub or other online resources.</p>
+<ul>
+<li><strong>Open:</strong> Select <strong>Help</strong> at the top right to open the built-in offline guide in a separate window.</li>
+<li><strong>Settings:</strong> Its language and appearance (System, Light, or Dark) follow the current Desktop settings; Help has no separate language selector.</li>
+<li><strong>Refresh:</strong> After changing the language or appearance in the main window, select <strong>Help</strong> again to update the existing window. If nothing changed, Help is focused without reloading the current chapter.</li>
+<li><strong>Offline:</strong> The guide works offline without requiring GitHub or other online resources.</li>
+</ul>
 <h2 id="connection-setup-com-and-tcp">Connection Setup: COM and TCP</h2>
-<p>In Connection Setup, choose COM Port or TCP/IP using the transport tabs.
-COM Port Live uses an explicit physical port; Refresh ports lists available ports
-and USB metadata without opening them. Set baud rate, data bits, parity, stop
-bits, flow control and timeout. In TCP/IP Live, enter a hostname, IPv4 or IPv6
-address, device Port (1–65535), Connect Timeout (default 3000ms) and shared
-read/write I/O Timeout (default 1000ms). Host and Port are separate fields;
-do not enter an HTTP URL. TCP is a raw byte-stream client: it does not provide
-HTTP, frames, auto-reconnect, or a guarantee that DNS plus all address attempts
-complete within a single Connect Timeout.</p>
-<p>The Connection options gear controls one shared Live/Simulation mode for both
-transports. Simulation uses deterministic <code>loopback-v1</code>, with no COM access,
-DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled
-but retain their values. TCP timeouts must remain valid in Simulation.
-The COM and TCP form values are separately retained when switching tabs,
-but neither is saved across app restarts. Numeric connection settings are validated on Connect.</p>
-<p>Transport, connection settings and execution mode are locked while connecting,
-connected, running or disconnecting. The gear remains available to view the
-options; it closes on a second click, outside click or Escape (which restores
-focus). Hiding options does not reset the mode. The header shows
-COM Port or TCP/IP, mode, and the existing connection status. Incoming bytes
-are automatically received for either transport while connected.</p>
+<p>In Connection Setup, choose COM Port or TCP/IP using the transport tabs.</p>
+<table>
+<thead>
+<tr>
+<th>Transport (Live)</th>
+<th>Settings and controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>COM Port</td>
+<td>Select an explicit physical port; Refresh ports lists available ports and USB metadata without opening them. Set baud rate, data bits, parity, stop bits, flow control and timeout.</td>
+</tr>
+<tr>
+<td>TCP/IP</td>
+<td>Enter a hostname, IPv4 or IPv6 address, device Port (1–65535), Connect Timeout (default 3000 ms) and shared read/write I/O Timeout (default 1000 ms).</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Host and Port are separate fields; do not enter an HTTP URL.</li>
+<li>
+<p>TCP is a raw byte-stream client: it does not provide HTTP, frames, auto-reconnect, or a guarantee that DNS plus all address attempts complete within a single Connect Timeout.</p>
+</li>
+<li>
+<p><strong>Mode:</strong> The Connection options gear controls one shared Live/Simulation mode for both transports.</p>
+</li>
+<li><strong>Simulation:</strong> Simulation uses deterministic <code>loopback-v1</code>, with no COM access, DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled but retain their values. TCP timeouts must remain valid in Simulation.</li>
+<li><strong>Form values:</strong> The COM and TCP form values are separately retained when switching tabs, but neither is saved across app restarts.</li>
+<li>
+<p><strong>Validation:</strong> Numeric connection settings are validated on Connect.</p>
+</li>
+<li>
+<p><strong>Locked controls:</strong> Transport, connection settings and execution mode are locked while connecting, connected, running or disconnecting.</p>
+</li>
+<li><strong>Connection options:</strong> The gear remains available to view the options; it closes on a second click, outside click or Escape (which restores focus). Hiding options does not reset the mode.</li>
+<li><strong>Status and RX:</strong> The header shows COM Port or TCP/IP, mode, and the existing connection status. Incoming bytes are automatically received for either transport while connected.</li>
+</ul>
 <h2 id="terminal-transmission-and-auto-tx">Terminal transmission and Auto TX</h2>
-<p>Send Text transmits the exact UTF-8 bytes entered without adding CR or LF.
-Send Hex accepts ASCII whitespace and case-insensitive pairs of hex digits.
-Auto TX Source selects the Auto TX payload and defaults to Input. Input uses
-the Text/Hex payload; switching sources never clears the Send payload, because
-the same control also serves Manual Send.
-Start Auto TX sends the selected payload immediately, then repeats with the
-specified positive integer interval in milliseconds until Stop Auto TX or
-Disconnect. Each interval starts after the preceding send completes; delayed
-sends are not replayed in a burst. Continuous RX remains active. Payload source,
-payload, format, Auto TX file, and interval are locked while Auto TX runs.
-Manual Send, Send File, and Run Sequence are disabled until it stops;
-Disconnect, Display Mode, and Clear View remain available. A connection error
-stops Auto TX automatically. Start Auto TX requires a nonempty Text/Hex payload
-for Input or a selected file for File (Raw); the two sources are never combined
-and Core keeps other TX requests Busy while Auto TX runs.</p>
-<p>Auto TX Source File (Raw) selects any file without restricting its extension and
-records only its path. Start Auto TX then reads the whole file once in the Rust
-backend and transmits that fixed byte snapshot, so the bytes are the same as
-Send File (Raw): no UTF-8 conversion, newline conversion, or hex-text parsing.
-Empty files, missing files, and unreadable files are rejected with an error and
-do not start Auto TX or reserve the connection. Editing the file while Auto TX
-runs has no effect; Stop and Start reads it again. Stop does not interrupt a
-send that is already in progress. There is no chunking, progress display,
-playlist, per-cycle re-read, file-change monitoring, or mid-file cancellation.</p>
+<table>
+<thead>
+<tr>
+<th>Manual TX control</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Send Text</td>
+<td>Transmits the exact UTF-8 bytes entered without adding CR or LF.</td>
+</tr>
+<tr>
+<td>Send Hex</td>
+<td>Accepts ASCII whitespace and case-insensitive pairs of hex digits.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="auto-tx">Auto TX</h3>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input (default)</td>
+<td>Nonempty Text/Hex payload, shared with Manual Send.</td>
+</tr>
+<tr>
+<td>File (Raw)</td>
+<td>A selected file.</td>
+</tr>
+</tbody>
+</table>
+<p>Switching sources never clears the Send payload; the sources are never combined.</p>
+<ul>
+<li><strong>Start and timing:</strong> Start Auto TX sends the selected payload immediately, then repeats at the specified positive integer interval in milliseconds until Stop Auto TX or Disconnect. Each interval starts after the preceding send completes; delayed sends are not replayed in a burst.</li>
+<li><strong>During Auto TX:</strong> Continuous RX remains active. Payload source, payload, format, Auto TX file, and interval are locked.</li>
+<li><strong>Unavailable:</strong> Manual Send, Send File, and Run Sequence are disabled until Auto TX stops. Core keeps other TX requests Busy while it runs.</li>
+<li><strong>Still available:</strong> Disconnect, Display Mode, and Clear View.</li>
+<li><strong>Connection errors:</strong> Stop Auto TX automatically.</li>
+</ul>
+<h3 id="auto-tx-file-source">Auto TX file source</h3>
+<ul>
+<li><strong>File selection:</strong> Auto TX Source File (Raw) selects any file without restricting its extension and records only its path.</li>
+<li><strong>Snapshot:</strong> Start Auto TX then reads the whole file once in the Rust backend and transmits that fixed byte snapshot, so the bytes are the same as Send File (Raw): no UTF-8 conversion, newline conversion, or hex-text parsing.</li>
+<li><strong>Invalid files:</strong> Empty files, missing files, and unreadable files are rejected with an error and do not start Auto TX or reserve the connection.</li>
+<li><strong>Restart:</strong> Editing the file while Auto TX runs has no effect; Stop and Start reads it again.</li>
+<li><strong>Stop and limits:</strong> Stop does not interrupt a send that is already in progress. There is no chunking, progress display, playlist, per-cycle re-read, file-change monitoring, or mid-file cancellation.</li>
+</ul>
 <h2 id="send-file-raw">Send File (Raw)</h2>
-<p>Send File (Raw) reads a selected file in the Rust backend and transmits its exact
-bytes. Empty files are rejected. There is no UTF-8 conversion, newline conversion,
-or hex-text parsing: a file containing <code>AA 55</code> sends <code>41 41 20 35 35</code>. File TX
-excludes other TX and Sequence operations until it finishes. Send File reads the complete file into memory and has no progress, cancellation, chunk
-delay, XMODEM, or YMODEM support.</p>
+<ul>
+<li><strong>Payload:</strong> Send File (Raw) reads a selected file in the Rust backend and transmits its exact bytes.</li>
+<li><strong>Validation and exact bytes:</strong> Empty files are rejected. There is no UTF-8 conversion, newline conversion, or hex-text parsing: a file containing <code>AA 55</code> sends <code>41 41 20 35 35</code>.</li>
+<li><strong>Execution and limits:</strong> File TX excludes other TX and Sequence operations until it finishes. Send File reads the complete file into memory and has no progress, cancellation, chunk delay, XMODEM, or YMODEM support.</li>
+</ul>
 <h2 id="terminal-display-modes">Terminal display modes</h2>
-<p>The terminal keeps up to 5000 TX/RX entries in memory. Display Mode offers
-Events (Hex, lossy UTF-8 Text with escaped controls, or Both) and Continuous RX
-(Text or Hex). Switching modes only rerenders stored raw bytes; it never sends
-data, reconnects, changes the Send Text/Hex format, or changes the Auto TX
-payload. Events keep separate TX/RX rows; TX rows use their existing Hex format.
-Clear View only clears the on-screen history. It does not clear device buffers
-or affect the connection.</p>
-<p>Continuous RX Text retains the former Stream presentation: RX-only content
-without direction badges or event rows. RX fragments concatenate without
-event-boundary line breaks; LF creates a newline and CR is omitted. Other
-control characters remain escaped, and the streaming UTF-8 decoder handles
-characters split across RX events. This is not an ANSI/VT100 terminal emulator.
-Continuous RX Hex joins received bytes across event boundaries as two-digit
-uppercase hex pairs with exactly one space between bytes; empty RX events add
-no separator. CR, LF, NUL, and non-text bytes are displayed literally as hex.
-Neither Continuous RX mode includes TX events, event labels, or timestamps.</p>
-<p>Show TX defaults to On. Turning it Off hides TX rows in Events modes without
-affecting Send or stored history. The control is disabled in both Continuous RX
-modes without resetting its preference; the preference applies again upon
-returning to an Events mode. Sequence Result continues to offer only Hex, Text,
-and Both.</p>
+<ul>
+<li><strong>History:</strong> The terminal keeps up to 5000 TX/RX entries in memory.</li>
+<li><strong>Modes:</strong> Display Mode offers Events (Hex, lossy UTF-8 Text with escaped controls, or Both) and Continuous RX (Text or Hex).</li>
+<li><strong>Switching:</strong> Switching modes only rerenders stored raw bytes; it never sends data, reconnects, changes the Send Text/Hex format, or changes the Auto TX payload.</li>
+<li><strong>Events:</strong> Events keep separate TX/RX rows; TX rows use their existing Hex format.</li>
+<li><strong>Clear View:</strong> Clear View only clears the on-screen history. It does not clear device buffers or affect the connection.</li>
+</ul>
+<h3 id="continuous-rx">Continuous RX</h3>
+<ul>
+<li><strong>Text:</strong> Continuous RX Text retains the former Stream presentation: RX-only content without direction badges or event rows. RX fragments concatenate without event-boundary line breaks; LF creates a newline and CR is omitted. Other control characters remain escaped, and the streaming UTF-8 decoder handles characters split across RX events. This is not an ANSI/VT100 terminal emulator.</li>
+<li><strong>Hex:</strong> Continuous RX Hex joins received bytes across event boundaries as two-digit uppercase hex pairs with exactly one space between bytes; empty RX events add no separator. CR, LF, NUL, and non-text bytes are displayed literally as hex.</li>
+<li><strong>Both continuous modes:</strong> Neither Continuous RX mode includes TX events, event labels, or timestamps.</li>
+</ul>
+<h3 id="show-tx">Show TX</h3>
+<ul>
+<li><strong>Events:</strong> Show TX defaults to On. Turning it Off hides TX rows in Events modes without affecting Send or stored history.</li>
+<li><strong>Continuous RX:</strong> The control is disabled in both Continuous RX modes without resetting its preference; the preference applies again upon returning to an Events mode.</li>
+<li><strong>Sequence Result:</strong> Sequence Result continues to offer only Hex, Text, and Both.</li>
+</ul>
 <h2 id="terminal-export">Terminal export</h2>
-<p>Export writes a snapshot of the current Terminal history in one of three formats.
-Terminal Log (Hex) preserves the existing human-readable uppercase hex transcript,
-one entry per line, for example <code>TX 00 FF</code> followed by <code>RX 00 FF</code>. RX Raw writes
-only received bytes to a <code>.bin</code> file. TX + RX Raw writes every TX and RX entry's
-bytes in history order to a <code>.bin</code> file. Raw exports contain no direction labels,
-separators, line endings, event boundaries, timestamps, or other metadata. Their
-default filenames include the local export time as <code>YYYYMMDD_HHmmss</code>.</p>
-<p>Display Mode and Show TX only affect presentation and do not filter exports. RX Raw
-is unavailable until at least one RX byte exists. Clear View clears the current
-Terminal history, so cleared data is no longer available for any export. Entries
-evicted by the 5000-entry history limit are likewise unavailable. Export is a
-manual snapshot, not a continuous capture writer. TX + RX Raw is a flattened byte
-history and is not a protocol/session replay format; bytes that originally came
-from the device are transmitted as TX if that file is later sent with Send File
-(Raw).</p>
+<p>Export writes a snapshot of the current Terminal history in one of three formats.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Export content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terminal Log (Hex)</td>
+<td>Human-readable uppercase hex transcript, one entry per line, for example <code>TX 00 FF</code> followed by <code>RX 00 FF</code>.</td>
+</tr>
+<tr>
+<td>RX Raw (.bin)</td>
+<td>Only received bytes.</td>
+</tr>
+<tr>
+<td>TX + RX Raw (.bin)</td>
+<td>Every TX and RX entry's bytes in history order.</td>
+</tr>
+</tbody>
+</table>
+<p>Raw exports contain no direction labels, separators, line endings, event boundaries, timestamps, or other metadata. Their default filenames include the local export time as <code>YYYYMMDD_HHmmss</code>.</p>
+<ul>
+<li><strong>Display independence:</strong> Display Mode and Show TX only affect presentation and do not filter exports.</li>
+<li><strong>Availability:</strong> RX Raw is unavailable until at least one RX byte exists.</li>
+<li><strong>History limits:</strong> Clear View clears the current Terminal history, so cleared data is no longer available for any export. Entries evicted by the 5000-entry history limit are likewise unavailable.</li>
+<li><strong>Capture and replay:</strong> Export is a manual snapshot, not a continuous capture writer. TX + RX Raw is a flattened byte history and is not a protocol/session replay format; bytes that originally came from the device are transmitted as TX if that file is later sent with Send File (Raw).</li>
+</ul>
 <h2 id="sequence">Sequence</h2>
-<p>The editor supports Send Text, Send Bytes, Send File (Raw), Wait, Read, Read Until, and nested
-Repeat. Properties shows a short explanation for the selected step.
-New, Load, Save, Validate, Add Step, Add Child, Delete, Move Up, and
-Move Down remain available. Drafts may be temporarily invalid while editing.
-Validate, Save and Run use Core's unified Sequence v1 parser and validation.</p>
-<p>Sequence files use <code>transport: {type, settings}</code>, not the legacy root <code>serial</code>.
-UART Sequence settings contain the original six line parameters. TCP Sequence
-settings contain only <code>io_timeout_ms</code>, never Host, Port or Connect Timeout.
-The device resource and execution mode are selected in Connection Setup.</p>
-<p>New creates an empty UART or TCP draft according to the selected transport tab.
-Load keeps the JSON's own transport, including when it differs from the current
-tab. Save and Validate work without a connection. Copy from Connection Setup
-is available only when the editor transport matches the Connection Setup tab,
-and copies only the applicable settings (six UART line parameters or TCP I/O
-Timeout). Neither changing transport tabs nor copying changes the connection
-or automatically converts a loaded Sequence.</p>
-<p>The editor shows Not connected, Settings match, or an explicit transport or
-settings mismatch. Run requires an active session of the same transport and
-matching settings: all six UART settings or the single TCP I/O Timeout. A
-mismatch disables Run and leaves the connection and draft intact. Core
-rechecks the match before executing the shared StepRunner and producing the
-existing result/transcript.
-The last result, including completed steps, raw-byte transcript, and
-failure partial bytes when available, is held only in application memory.
-The status and controls remain visible above the scrollable Step Results and Transcript area. Each new run starts at the top; switching
-RX display does not reset the scroll position. Save Result exports
-that complete result as JSON with its original byte arrays, regardless of RX
-display. Failed runs retain the failing step, error, completed results,
-transcript, and partial bytes when available. The button is disabled until a
-result exists. There is no saved run history or automatic result directory.</p>
-<p>Add one Send File (Raw) step for each local file, use the file picker or enter an absolute path, and arrange the steps with Wait, Read, or Repeat. The file is read and sent as raw bytes when that step runs. A missing, empty, or unreadable file fails the step. Results show the file name, initial size, and confirmed written byte count; the file payload is not stored in the Sequence Transcript. The executing machine must have access to each path.</p>
+<h3 id="supported-steps-and-editing">Supported steps and editing</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Send Text</td>
+<td>Send text as UTF-8 bytes.</td>
+</tr>
+<tr>
+<td>Send Bytes</td>
+<td>Send raw bytes.</td>
+</tr>
+<tr>
+<td>Send File (Raw)</td>
+<td>Send a local file as raw bytes.</td>
+</tr>
+<tr>
+<td>Wait</td>
+<td>Wait for the configured duration.</td>
+</tr>
+<tr>
+<td>Read</td>
+<td>Perform a bounded read.</td>
+</tr>
+<tr>
+<td>Read Until</td>
+<td>Read through a configured delimiter.</td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td>Repeat child steps; nested repeats are supported.</td>
+</tr>
+</tbody>
+</table>
+<p>Properties shows a short explanation for the selected step. Drafts may be temporarily invalid while editing. Validate, Save and Run use Core's unified Sequence v1 parser and validation.</p>
+<table>
+<thead>
+<tr>
+<th>Editor control</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New</td>
+<td>Create an empty UART or TCP draft according to the selected transport tab.</td>
+</tr>
+<tr>
+<td>Load</td>
+<td>Keep the JSON's own transport, even if it differs from the current tab.</td>
+</tr>
+<tr>
+<td>Save / Validate</td>
+<td>Save or validate the draft without requiring a connection.</td>
+</tr>
+<tr>
+<td>Add Step / Add Child</td>
+<td>Add a step or a child step.</td>
+</tr>
+<tr>
+<td>Delete / Move Up / Move Down</td>
+<td>Delete or reorder steps.</td>
+</tr>
+<tr>
+<td>Copy from Connection Setup</td>
+<td>Available only when the editor transport matches the Connection Setup tab; copies only the applicable settings (six UART line parameters or TCP I/O Timeout).</td>
+</tr>
+</tbody>
+</table>
+<p>Changing transport tabs or copying settings neither changes the connection nor automatically converts a loaded Sequence.</p>
+<h3 id="transport-settings-and-run-requirements">Transport settings and Run requirements</h3>
+<p>Sequence files use <code>transport: {type, settings}</code>, not the legacy root <code>serial</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>UART</th>
+<th>TCP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sequence settings</td>
+<td>Original six line parameters</td>
+<td>Only <code>io_timeout_ms</code>; never Host, Port or Connect Timeout</td>
+</tr>
+<tr>
+<td>Device resource and execution mode</td>
+<td>Selected in Connection Setup</td>
+<td>Selected in Connection Setup</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The editor shows Not connected, Settings match, or an explicit transport or settings mismatch.</li>
+<li>Run requires an active session of the same transport and matching settings: all six UART settings or the single TCP I/O Timeout.</li>
+<li>A mismatch disables Run and leaves the connection and draft intact.</li>
+<li>Core rechecks the match before executing the shared StepRunner and producing the existing result/transcript.</li>
+</ul>
+<h3 id="results-and-save-result">Results and Save Result</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Last result</td>
+<td>Held only in application memory, including completed steps, raw-byte transcript and failure partial bytes when available.</td>
+</tr>
+<tr>
+<td>Step Results and Transcript</td>
+<td>Scrollable area below the visible status and controls. Each new run starts at the top; switching RX display does not reset the scroll position.</td>
+</tr>
+<tr>
+<td>Failed runs</td>
+<td>Retain the failing step, error, completed results, transcript and partial bytes when available.</td>
+</tr>
+<tr>
+<td>Save Result</td>
+<td>Exports the complete result as JSON with original byte arrays, regardless of RX display. Disabled until a result exists.</td>
+</tr>
+</tbody>
+</table>
+<p>There is no saved run history or automatic result directory.</p>
+<h3 id="send-file-raw-in-a-sequence">Send File (Raw) in a Sequence</h3>
+<ol>
+<li>Add one Send File (Raw) step for each local file.</li>
+<li>Use the file picker or enter an absolute path.</li>
+<li>Arrange the steps with Wait, Read, or Repeat as needed.</li>
+</ol>
+<ul>
+<li>The executing machine must have access to each path. The file is read and sent as raw bytes when that step runs.</li>
+<li>A missing, empty, or unreadable file fails the step.</li>
+<li>Results show the file name, initial size, and confirmed written byte count; the file payload is not stored in the Sequence Transcript.</li>
+</ul>
 <h2 id="troubleshooting-and-current-limits">Troubleshooting and current limits</h2>
 <ul>
 <li><strong>Cannot switch transport or edit settings:</strong> Disconnect first; connection/mode controls are locked during connection and execution.</li>

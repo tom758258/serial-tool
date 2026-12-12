@@ -67,7 +67,25 @@
 <p>TCP 僅是原始位元組串流 <strong>Client</strong>；指定 Host／IP 與設備 Port，不要輸入 HTTP URL：</p>
 <pre><code class="language-sh">serial-tool send --transport tcp --host 127.0.0.1 --tcp-port 5025 --hex &quot;AA 55&quot;
 </code></pre>
-<p>UART 預設 8 資料位元、無同位檢查、1 停止位元、無流量控制及 1000 ms 逾時；TCP 預設 3000 ms 連線逾時、1000 ms 共用 I/O 逾時。不可混用 UART／TCP 專用參數。TCP 不負責封包切分或自動重連。</p>
+<table>
+<thead>
+<tr>
+<th>傳輸</th>
+<th>預設設定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UART</td>
+<td>8 資料位元、無同位檢查、1 停止位元、無流量控制、1000 ms 逾時</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td>3000 ms 連線逾時、1000 ms 共用 I/O 逾時</td>
+</tr>
+</tbody>
+</table>
+<p>不可混用 UART／TCP 專用參數。TCP 不負責封包切分或自動重連。</p>
 <h2 id="3-傳送接收查詢與-dry-run">3. 傳送、接收、查詢與 Dry-run</h2>
 <pre><code class="language-sh">serial-tool send --port COM4 --baud 115200 --hex &quot;00 55 AA FF 0D 0A&quot;
 serial-tool send --port COM4 --baud 115200 --file payload.bin
@@ -75,14 +93,23 @@ serial-tool receive --port COM4 --baud 115200 --max-bytes 256
 serial-tool query --port COM4 --baud 115200 --text &quot;STATUS?&quot; --until-text &quot;OK&quot; --max-bytes 1024
 serial-tool send --port COM4 --baud 115200 --hex &quot;AA 55&quot; --dry-run --json
 </code></pre>
-<p><code>send</code> 的 <code>--text</code>、<code>--hex</code>、<code>--file</code> 必須擇一；<code>query</code> 需指定一種 Text／Hex Payload 與一種 Text／Hex Delimiter，不支援檔案。<code>--text</code> 原樣傳送 UTF-8，<strong>不自動加 CR／LF</strong>；使用 Hex 可指定非文字位元組。Raw File 不改變檔案內容。Dry-run 僅驗證，不開啟 COM 或 TCP。</p>
+<ul>
+<li><strong>輸入：</strong> <code>send</code> 的 <code>--text</code>、<code>--hex</code>、<code>--file</code> 必須擇一；<code>query</code> 需指定一種 Text／Hex Payload 與一種 Text／Hex Delimiter，不支援檔案。</li>
+<li><strong>Text／Hex：</strong> <code>--text</code> 原樣傳送 UTF-8，<strong>不自動加 CR／LF</strong>；使用 Hex 可指定非文字位元組。</li>
+<li><strong>Raw File：</strong> Raw File 不改變檔案內容。</li>
+<li><strong>Dry-run：</strong> Dry-run 僅驗證，不開啟 COM 或 TCP。</li>
+</ul>
 <p><code>receive</code>、<code>query</code>、<code>sequence run</code> 的 <code>--rx-display hex|text|both</code> 只影響人類可閱讀的呈現；JSON／JSONL 仍保持原始位元組機器欄位。輸出與 Exit Code 詳 CLI Machine Contract。</p>
 <h2 id="4-互動式終端機">4. 互動式終端機</h2>
 <pre><code class="language-sh">serial-tool terminal --mode live --port COM4 --baud 115200
 serial-tool terminal --transport tcp --mode live --host 127.0.0.1 --tcp-port 5025
 serial-tool terminal --mode simulate --baud 115200 --simulation-profile-id loopback-v1
 </code></pre>
-<p>Terminal 保留單一連線、持續接收 RX，也可由鍵盤輸入 TX。按 Enter 送出一行；透過 <code>--tx-format text|hex</code>、<code>--line-ending none|lf|crlf</code>、<code>--rx-display</code> 和 <code>--tx-display</code> 控制資料與畫面。Ctrl+C 或 EOF 可離開。</p>
+<ul>
+<li><strong>連線：</strong> Terminal 保留單一連線、持續接收 RX，也可由鍵盤輸入 TX。</li>
+<li><strong>輸入與顯示：</strong> 按 Enter 送出一行；透過 <code>--tx-format text|hex</code>、<code>--line-ending none|lf|crlf</code>、<code>--rx-display</code> 和 <code>--tx-display</code> 控制資料與畫面。</li>
+<li><strong>離開：</strong> Ctrl+C 或 EOF 可離開。</li>
+</ul>
 <p>若只希望把 RX 文字／Hex 呈現重新導向至檔案：</p>
 <pre><code class="language-sh">serial-tool terminal --mode live --port COM4 --baud 115200 --rx-display stream --tx-display off &gt; rx.txt
 serial-tool terminal --mode live --port COM4 --baud 115200 --rx-display hex-stream --tx-display off &gt; rx.hex
@@ -92,7 +119,12 @@ serial-tool terminal --mode live --port COM4 --baud 115200 --rx-display hex-stre
 <pre><code class="language-sh">serial-tool auto-tx --mode live --port COM4 --baud 115200 --hex &quot;AA 55&quot; --interval-ms 500
 serial-tool auto-tx --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --file payload.bin --interval-ms 1000
 </code></pre>
-<p>指定一種非空的 Text／Hex／File Payload 與正整數毫秒間隔。第一筆立即送出，下一次間隔從前一筆傳送結束後起算。檔案在連線前讀取一次，過程中持續接收 RX，按 Ctrl+C 結束。<code>auto-tx</code> 不提供 Dry-run 或 JSON／JSONL 模式。</p>
+<ul>
+<li><strong>Payload 與間隔：</strong> 指定一種非空的 Text／Hex／File Payload 與正整數毫秒間隔。</li>
+<li><strong>時序：</strong> 第一筆立即送出，下一次間隔從前一筆傳送結束後起算。</li>
+<li><strong>檔案與停止：</strong> 檔案在連線前讀取一次，過程中持續接收 RX，按 Ctrl+C 結束。</li>
+<li><strong>限制：</strong> <code>auto-tx</code> 不提供 Dry-run 或 JSON／JSONL 模式。</li>
+</ul>
 <h2 id="6-sequence-檔案">6. Sequence 檔案</h2>
 <p>Sequence 是包含 <code>sequence_version: 1</code>、<code>transport.type/settings</code> 與有序步驟的 JSON；步驟為 <code>send_text</code>、<code>send_bytes</code>、<code>send_file</code>、<code>wait</code>、<code>read</code>、<code>read_until</code>、<code>repeat</code>。例如建立 <code>sequence.json</code>：</p>
 <pre><code class="language-json">{
@@ -112,7 +144,12 @@ serial-tool sequence run --file sequence.json --mode live --port COM4
 serial-tool sequence run --file sequence.json --mode simulate --simulation-profile-id loopback-v1 --json
 </code></pre>
 <p>TCP Sequence 改用 <code>"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}</code>，執行時指定 <code>--transport tcp --host HOST --tcp-port PORT</code>。Sequence 不儲存設備資源或執行模式；Validate 不會開啟連線。正式格式詳 Sequence Contract。</p>
-<p>send_file 步驟使用執行主機上的本機絕對路徑，可與 Wait、Read、Repeat 等步驟交錯安排。執行到該步驟時以 4096 位元組分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。結果包含檔名、初始檔案大小及已確認寫入位元組數，不保存檔案完整內容或該步驟的 TX Transcript。普通 Worker 的 run-sequence 使用 Worker 主機可存取的路徑，不會上傳檔案。</p>
+<ul>
+<li><strong>路徑與順序：</strong> send_file 步驟使用執行主機上的本機絕對路徑，可與 Wait、Read、Repeat 等步驟交錯安排。</li>
+<li><strong>執行與驗證：</strong> 執行到該步驟時以 4096 位元組分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。</li>
+<li><strong>結果：</strong> 結果包含檔名、初始檔案大小及已確認寫入位元組數，不保存檔案完整內容或該步驟的 TX Transcript。</li>
+<li><strong>Worker：</strong> 普通 Worker 的 run-sequence 使用 Worker 主機可存取的路徑，不會上傳檔案。</li>
+</ul>
 <h2 id="7-worker-與-streaming">7. Worker 與 Streaming</h2>
 <p>若要讓其他程式透過持續運作的程序操作：</p>
 <pre><code class="language-sh">serial-tool worker --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --control-port 0
@@ -122,7 +159,51 @@ serial-tool worker --transport tcp --mode simulate --simulation-profile-id loopb
 <pre><code class="language-sh">serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodic-rx-v1 --streaming --control-port 0
 </code></pre>
 <p><code>periodic-rx-v1</code> <strong>只供 Streaming Simulation Worker</strong> 使用，不迴送 TX。Streaming Worker 只接受 <code>send</code>、<code>send-file</code>；RX Event 是原始位元組區段，不保證對應封包。HTTP 接受不代表 Job 完成；Worker Stop 接受也不代表程序已結束。詳 Worker Contract。</p>
-<p>一般（非 Streaming）Worker 的 <code>receive</code> 支援 <code>single</code>（預設）、<code>delimiter</code>、<code>fixed</code>、<code>idle</code> 接收完成模式；<code>query</code> 會先送 TX 再接收，支援 <code>delimiter</code>（預設）、<code>fixed</code>、<code>idle</code>。固定長度須設定 <code>expected_bytes</code>，靜默間隔須設定 <code>idle_gap_ms</code>；<code>max_bytes</code> 是接收上限，不是必須收滿的長度。這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。Timeout／ReadLimitExceeded 僅消費已回報的 Session Partial RX，不清除 OS／設備 RX，後續讀取可能收到延遲資料。Worker 保留原始 <code>rx_hex</code>、<code>rx_bytes</code>；可選的 UTF-8 <code>rx_text</code>、<code>partial_rx_text</code> 由 Orchestrator 衍生。確切 JSON 參數與結果請參閱 Serial Worker Contract。</p>
+<h3 id="普通-worker-的-rx-完成模式">普通 Worker 的 RX 完成模式</h3>
+<p><code>receive_mode</code> 可省略。<code>query</code> 會先送 TX 再接收。</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>Receive</th>
+<th>Query</th>
+<th>必填設定／行為</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>single</code></td>
+<td>預設</td>
+<td>不支援</td>
+<td>單次 Read。</td>
+</tr>
+<tr>
+<td><code>delimiter</code></td>
+<td>支援</td>
+<td>預設</td>
+<td><code>delimiter_hex</code>；分隔符包含於 RX。</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>支援</td>
+<td>支援</td>
+<td><code>expected_bytes</code>；不接受 <code>max_bytes</code>。</td>
+</tr>
+<tr>
+<td><code>idle</code></td>
+<td>支援</td>
+<td>支援</td>
+<td><code>idle_gap_ms</code>；第一個 Byte 前依傳輸 Read Timeout 等待。</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>非 Fixed 模式的 <code>max_bytes</code> 是接收上限，不是必須收滿的長度。</li>
+<li>這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。</li>
+<li>Read Timeout／ReadLimitExceeded 會讓 Job 失敗；僅消費已回報的 Session Partial RX，不清除 OS／設備 RX，後續讀取可能收到延遲資料。</li>
+<li>Worker 保留原始 <code>rx_hex</code>、<code>rx_bytes</code>；可選的 UTF-8 <code>rx_text</code>、<code>partial_rx_text</code> 由 Orchestrator 衍生。</li>
+</ul>
+<p>確切 JSON 參數與結果請參閱 Serial Worker Contract。</p>
 <h2 id="8-常見問題及限制">8. 常見問題及限制</h2>
 <ul>
 <li><strong>收不到資料：</strong> 確認 COM 埠／TCP 目標、鮑率與線路設定，以及設備實際回應格式；單次讀取逾時不必然表示斷線。</li>
