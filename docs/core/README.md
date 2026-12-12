@@ -29,11 +29,19 @@ Core supports a shared `Transport` boundary without performing CLI parsing, Work
 
 ## Simulation
 
-`loopback-v1` echoes transmitted raw bytes to RX without opening physical COM resources or TCP sockets. `periodic-rx-v1` autonomously produces an incrementing four-byte big-endian counter at approximately 100 ms intervals, with no TX echo; **only Streaming Simulation Workers** admit this profile. It is not a general Desktop, interactive CLI, or ordinary Worker mode.
+| Profile | Behavior | Availability |
+| --- | --- | --- |
+| `loopback-v1` | Echoes transmitted raw bytes to RX without opening physical COM resources or TCP sockets. | Supported simulation modes. |
+| `periodic-rx-v1` | Autonomously produces an incrementing four-byte big-endian counter at approximately 100 ms intervals, with no TX echo. | **Streaming Simulation Workers only**; not Desktop, interactive CLI, or ordinary Worker. |
 
 ## Sequence v1
 
-Core provides `send_text`, `send_bytes`, `send_file`, `wait`, `read`, `read_until` and nested `repeat` steps. The canonical JSON shape is `sequence_version: 1` with `transport: {type, settings}`; the old root `serial` member is not supported. UART and TCP share execution, but their settings must match the selected connection. Sequence files do not store COM port, TCP host/port, execution mode, or TCP connect timeout. A `send_file` step reads an absolute local path on the executing machine when it runs and writes raw bytes in 4096-byte chunks; the file payload is not recorded in the Sequence Transcript. For exact fields, errors and execution rules see the [Serial Sequence Contract](../contracts/serial-sequence-contract.md).
+- **Supported steps:** Core provides `send_text`, `send_bytes`, `send_file`, `wait`, `read`, `read_until` and nested `repeat` steps.
+- **File format:** The canonical JSON shape is `sequence_version: 1` with `transport: {type, settings}`; the old root `serial` member is not supported.
+- **Execution:** UART and TCP share execution, but their settings must match the selected connection.
+- **Excluded settings:** Sequence files do not store COM port, TCP host/port, execution mode, or TCP connect timeout.
+- **Raw file step:** A `send_file` step reads an absolute local path on the executing machine when it runs and writes raw bytes in 4096-byte chunks; the file payload is not recorded in the Sequence Transcript.
+- **Reference:** For exact fields, errors and execution rules see the [Serial Sequence Contract](../contracts/serial-sequence-contract.md).
 
 ## Development and validation
 
@@ -46,4 +54,6 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 ```
 
-Use focused tests under `crates/serial-tool-core/tests/` when changing Core. Default automated tests use simulation or local sockets as appropriate and require no physical serial device. Follow [AGENTS.md](../../AGENTS.md) for scope and evidence requirements. This README explains ownership; public CLI/Worker machine schemas remain in [contracts](../contracts/).
+- **Focused tests:** Use focused tests under `crates/serial-tool-core/tests/` when changing Core.
+- **Hardware-free tests:** Default automated tests use simulation or local sockets as appropriate and require no physical serial device.
+- **Scope and evidence:** Follow [AGENTS.md](../../AGENTS.md) for scope and evidence requirements. This README explains ownership; public CLI/Worker machine schemas remain in [contracts](../contracts/).

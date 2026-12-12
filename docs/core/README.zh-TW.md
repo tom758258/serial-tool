@@ -29,11 +29,19 @@ Core 提供共用 `Transport` 邊界，但不負責 CLI 參數解析、Worker HT
 
 ## Simulation
 
-`loopback-v1` 會把送出的原始位元組迴送至 RX，不開啟實體 COM 埠或 TCP Socket。`periodic-rx-v1` 約每 100 ms 自主產生一筆遞增的四位元組 Big-endian 計數，不迴送 TX；**只供 Streaming Simulation Worker 使用**，不適用一般 Desktop、互動式 CLI 或普通 Worker。
+| Profile | 行為 | 適用範圍 |
+| --- | --- | --- |
+| `loopback-v1` | 把送出的原始位元組迴送至 RX，不開啟實體 COM 埠或 TCP Socket。 | 支援的模擬模式。 |
+| `periodic-rx-v1` | 約每 100 ms 自主產生遞增四位元組 Big-endian 計數，不迴送 TX。 | **只供 Streaming Simulation Worker**，不適用 Desktop、互動式 CLI 或普通 Worker。 |
 
 ## Sequence v1
 
-Core 支援 `send_text`、`send_bytes`、`send_file`、`wait`、`read`、`read_until` 與巢狀 `repeat`。正式 JSON 格式為 `sequence_version: 1` 加上 `transport: {type, settings}`；不支援舊的根欄位 `serial`。UART／TCP 共用執行邏輯，但設定必須與目前連線一致。Sequence 不保存 COM 埠、TCP Host／Port、執行模式或 TCP Connect Timeout。`send_file` 在執行時讀取執行主機上的本機絕對路徑，以每次 4096 Bytes 分塊傳送原始資料，不在 Sequence Transcript 記錄完整檔案內容。欄位、錯誤及執行規則以 [Serial Sequence Contract](../contracts/serial-sequence-contract.md) 為準。
+- **支援步驟：** Core 支援 `send_text`、`send_bytes`、`send_file`、`wait`、`read`、`read_until` 與巢狀 `repeat`。
+- **檔案格式：** 正式 JSON 格式為 `sequence_version: 1` 加上 `transport: {type, settings}`；不支援舊的根欄位 `serial`。
+- **執行：** UART／TCP 共用執行邏輯，但設定必須與目前連線一致。
+- **不保存的設定：** Sequence 不保存 COM 埠、TCP Host／Port、執行模式或 TCP Connect Timeout。
+- **原始檔案步驟：** `send_file` 在執行時讀取執行主機上的本機絕對路徑，以每次 4096 Bytes 分塊傳送原始資料，不在 Sequence Transcript 記錄完整檔案內容。
+- **參考文件：** 欄位、錯誤及執行規則以 [Serial Sequence Contract](../contracts/serial-sequence-contract.md) 為準。
 
 ## 開發與驗證
 
@@ -46,4 +54,6 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 ```
 
-修改 Core 時，先使用 `crates/serial-tool-core/tests/` 的相關聚焦測試。預設自動化測試依需求使用模擬或本機 Socket，不必連接實體串列設備。測試範圍與證據遵守 [AGENTS.md](../../AGENTS.md)。本文件解釋元件責任；CLI／Worker 的機器可讀格式仍以 [contracts](../contracts/) 為準。
+- **聚焦測試：** 修改 Core 時，先使用 `crates/serial-tool-core/tests/` 的相關聚焦測試。
+- **免硬體測試：** 預設自動化測試依需求使用模擬或本機 Socket，不必連接實體串列設備。
+- **範圍及證據：** 測試範圍與證據遵守 [AGENTS.md](../../AGENTS.md)。本文件解釋元件責任；CLI／Worker 的機器可讀格式仍以 [contracts](../contracts/) 為準。

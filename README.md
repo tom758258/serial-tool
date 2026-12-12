@@ -60,7 +60,14 @@ Exact dependency versions are defined by the Cargo and npm manifests/lockfiles.
 
 ### Windows release (x64)
 
-When a Windows release package is available, extract it to a folder. Run `Serial Tool.exe` for the Desktop, or open PowerShell in that folder and run `.\serial-tool.exe --help` for CLI commands. The package contains two standalone EXEs and license notices; no installer is required. Desktop requires the system Microsoft Edge WebView2 Runtime. Both interfaces include English and Traditional Chinese offline Help.
+When a Windows release package is available:
+
+1. Extract the package to a folder.
+2. Run `Serial Tool.exe` for Desktop, or open PowerShell in that folder and run `.\serial-tool.exe --help` for CLI commands.
+
+- **Package:** two standalone EXEs and license notices; no installer required.
+- **Desktop prerequisite:** system Microsoft Edge WebView2 Runtime.
+- **Help:** both interfaces include English and Traditional Chinese offline Help.
 
 ### Build from source
 
@@ -95,7 +102,28 @@ The root Cargo workspace contains Core and CLI; `apps/desktop/src-tauri` is a se
 
 Routine development uses the existing Linux/Windows Rust and Desktop CI. Tests run without physical hardware by default; see [AGENTS.md](AGENTS.md) and [Testing Guidelines](docs/testing-guidelines.md) for focused checks.
 
-For a **Windows release candidate only**, select **release-acceptance** in the existing manual **Build Windows CLI and Desktop** GitHub Action, or run `.\scripts\release-acceptance.ps1` from a clean, committed HEAD locally. The Action defaults to the original **build** mode. The script reuses `build-all.ps1`, verifies versions and both built EXEs, stages `serial-tool-<version>-windows-x64.zip` and its SHA-256 `checksums.txt` under ignored `release/`, and writes a PASS/FAIL report under ignored `reports/`. The Windows ZIP contains a `serial-tool-<version>/` folder with both EXEs and license notices; acceptance verifies the archived files against the build and source files and runs hardware-free CLI smoke checks on the extracted executable. The Action provides the accepted ZIP and checksum together as `serial-tool-release-acceptance-<short-commit>.zip`; the acceptance evidence remains a separate run-specific artifact. This does not test real COM devices, external TCP equipment, or GUI interaction and does not create a tag or GitHub Release.
+**Windows release candidates only:** choose one of these acceptance entry points.
+
+| Entry point | Action |
+| --- | --- |
+| GitHub Actions | Select **release-acceptance** in the existing manual **Build Windows CLI and Desktop** workflow. Its default **build** mode remains the ordinary build. |
+| Local PowerShell | Run `.\scripts\release-acceptance.ps1` from a clean, committed HEAD. |
+
+The script reuses `build-all.ps1` and performs the following checks:
+
+- Verify versions and both built EXEs.
+- Stage and verify the ZIP contents against the build and source files.
+- Run hardware-free CLI smoke checks on the extracted executable.
+
+| Output | Location or contents |
+| --- | --- |
+| Release ZIP | Ignored `release/serial-tool-<version>-windows-x64.zip`; contains a `serial-tool-<version>/` folder with both EXEs and license notices. |
+| SHA-256 checksum | Ignored `release/checksums.txt`. |
+| PASS/FAIL report | Ignored `reports/`. |
+| Actions candidate artifact | `serial-tool-release-acceptance-<short-commit>.zip`, containing the accepted ZIP and checksum. |
+| Actions acceptance evidence | Separate run-specific artifact. |
+
+Acceptance does not test real COM devices, external TCP equipment, or GUI interaction, and does not create a tag or GitHub Release.
 
 ## Documentation
 
@@ -105,15 +133,23 @@ For a **Windows release candidate only**, select **release-acceptance** in the e
 - [Desktop README](docs/desktop/README.md)
 - [Desktop User Guide](docs/desktop/USER_GUIDE.md)
 - [Offline Help maintenance](docs/help/README.md)
+- [Contributing Guide](docs/CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 
-Engineering references: [Repository architecture](docs/architecture/monorepo-layout.md), [Serial CLI JSON/JSONL contract](docs/contracts/serial-cli-jsonl-contract.md), [Serial Worker contract](docs/contracts/serial-worker-contract.md), [Serial Sequence contract](docs/contracts/serial-sequence-contract.md), and [Orchestrator integration contract](docs/contracts/serial-orchestrator-workflows.md). The [contracts directory](docs/contracts/) also holds the shared Common contracts.
+### Engineering references
+
+- [Repository architecture](docs/architecture/monorepo-layout.md)
+- [Serial CLI JSON/JSONL contract](docs/contracts/serial-cli-jsonl-contract.md)
+- [Serial Worker contract](docs/contracts/serial-worker-contract.md)
+- [Serial Sequence contract](docs/contracts/serial-sequence-contract.md)
+- [Orchestrator integration contract](docs/contracts/serial-orchestrator-workflows.md)
+- [Contracts directory](docs/contracts/), including the shared Common contracts.
 
 The source of truth for machine fields, Worker lifecycle, and Sequence JSON is the applicable contract, not a translated guide. CLI `--help` documents command arguments; `serial-tool user-guide [--lang en|zh-TW]` opens the bundled bilingual CLI guide in the default browser without internet access. Desktop provides its own bilingual offline Help window.
 
 ## Contributing
 
-Keep changes focused and review [AGENTS.md](AGENTS.md), [Testing Guidelines](docs/testing-guidelines.md), and the applicable [machine contracts](docs/contracts/) before opening a pull request. Do not claim simulation, CI, or packaging checks as live-device verification.
+Start with the [Contributing Guide](docs/CONTRIBUTING.md). Keep changes focused and review [AGENTS.md](AGENTS.md), [Testing Guidelines](docs/testing-guidelines.md), and the applicable [machine contracts](docs/contracts/) before opening a pull request. Do not claim simulation, CI, or packaging checks as live-device verification.
 
 ## License and disclaimer
 

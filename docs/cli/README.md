@@ -47,35 +47,21 @@ serial-tool send --transport tcp --host 127.0.0.1 --tcp-port 5025 --hex "AA 55"
 serial-tool query --transport tcp --host 127.0.0.1 --tcp-port 5025 --text "STATUS?" --until-text "OK"
 ```
 
-`send` requires exactly one of `--text`, `--hex`, or `--file`. File input reads
-the entire nonempty file as raw bytes, without decoding, hex parsing, or line
-ending conversion. Missing or unreadable files are input errors (exit 2).
-Dry-run reads and validates the file without opening a port or TCP socket, and without DNS. File input uses
-the same TX machine fields as text and hex input.
-`query` requires exactly one of `--text` or `--hex` and exactly one of
-`--until-text` or `--until-hex`; it does not accept `--file`. Text uses UTF-8 bytes
-exactly as supplied and does not append CR or LF. Use hex for explicit control
-bytes. Raw bytes are authoritative; machine output represents them as lowercase
-hex without separators.
+- **Send:** `send` requires exactly one of `--text`, `--hex`, or `--file`.
+- **File input:** File input reads the entire nonempty file as raw bytes, without decoding, hex parsing, or line ending conversion. Missing or unreadable files are input errors (exit 2). File input uses the same TX machine fields as text and hex input.
+- **Dry-run:** Dry-run reads and validates the file without opening a port or TCP socket, and without DNS.
+- **Query:** `query` requires exactly one of `--text` or `--hex` and exactly one of `--until-text` or `--until-hex`; it does not accept `--file`.
+- **Text and hex:** Text uses UTF-8 bytes exactly as supplied and does not append CR or LF. Use hex for explicit control bytes. Raw bytes are authoritative; machine output represents them as lowercase hex without separators.
 
-`--transport` defaults to `serial`; Serial `send`, `receive`, and `query`
-require `--port` and `--baud`. Defaults are 8 data bits, no parity, 1 stop bit,
-no flow control, and a 1000 ms timeout. TCP requires `--transport tcp`,
-`--host`, and `--tcp-port` (1..65535), without UART options. TCP defaults to a
-3000 ms connect timeout and 1000 ms read/write I/O timeout; override with
-`--connect-timeout-ms` / `--io-timeout-ms`. Transport-only options cannot be
-mixed. TCP Live supports IPv4, IPv6, and hostnames; dry-run never resolves DNS.
-`receive` performs one bounded read. Dry-run validates the plan without opening
-or checking the port. Use `--format text|json|jsonl` (default `text`), or
-`--json` as an alias for `--format json`. See the
-[Serial CLI machine contract](../contracts/serial-cli-jsonl-contract.md) for
-event fields and exit codes.
+- **UART:** `--transport` defaults to `serial`; Serial `send`, `receive`, and `query` require `--port` and `--baud`. Defaults are 8 data bits, no parity, 1 stop bit, no flow control, and a 1000 ms timeout.
+- **TCP:** TCP requires `--transport tcp`, `--host`, and `--tcp-port` (1..65535), without UART options. TCP defaults to a 3000 ms connect timeout and 1000 ms read/write I/O timeout; override with `--connect-timeout-ms` / `--io-timeout-ms`.
+- **Transport constraints:** Transport-only options cannot be mixed. TCP Live supports IPv4, IPv6, and hostnames; dry-run never resolves DNS.
+- **Receive and dry-run:** `receive` performs one bounded read. Dry-run validates the plan without opening or checking the port.
+- **Output:** Use `--format text|json|jsonl` (default `text`), or `--json` as an alias for `--format json`. See the [Serial CLI machine contract](../contracts/serial-cli-jsonl-contract.md) for event fields and exit codes.
 
-`receive`, `query`, and `sequence run` accept `--rx-display hex|text|both`
-(default `hex`). RX remains raw bytes internally; `--rx-display` changes only
-human-readable text output. `hex` uses spaced uppercase bytes, `text` uses
-lossy UTF-8 with control characters escaped, and `both` shows both. JSON/JSONL
-machine output remains canonical lowercase hex regardless of `--rx-display`.
+- **Scope:** `receive`, `query`, and `sequence run` accept `--rx-display hex|text|both` (default `hex`). RX remains raw bytes internally; `--rx-display` changes only human-readable text output.
+- **Display modes:** `hex` uses spaced uppercase bytes, `text` uses lossy UTF-8 with control characters escaped, and `both` shows both.
+- **Machine output:** JSON/JSONL machine output remains canonical lowercase hex regardless of `--rx-display`.
 
 ## Interactive CLI terminal
 
@@ -89,24 +75,17 @@ serial-tool terminal --transport tcp --mode live --host 127.0.0.1 --tcp-port 502
 serial-tool terminal --transport tcp --mode simulate --simulation-profile-id loopback-v1
 ```
 
-It accepts the same transport settings as the one-shot commands, plus
-`--rx-display hex|text|both|stream|hex-stream` (default `hex`), `--tx-display hex|off`
-(default `hex`), `--tx-format text|hex` (default `text`), and
-`--line-ending none|lf|crlf` (default `none`). Enter submits a line;
-its stdin CR/LF is removed before applying the requested text line ending.
-Hex sends exact bytes using the existing parser and ignores text line endings.
-Invalid input is reported without ending the terminal. EOF or Ctrl+C gracefully
-disconnects; EOF allows a short 50 ms window for final monitor events, without
-waiting for a device response. Terminal has no JSON/JSONL output contract.
-Worker remains the machine persistent interface and uses its existing runtime.
+- **Options:** It accepts the same transport settings as the one-shot commands, plus `--rx-display hex|text|both|stream|hex-stream` (default `hex`), `--tx-display hex|off` (default `hex`), `--tx-format text|hex` (default `text`), and `--line-ending none|lf|crlf` (default `none`).
+- **Input:** Enter submits a line; its stdin CR/LF is removed before applying the requested text line ending. Hex sends exact bytes using the existing parser and ignores text line endings.
+- **Errors and exit:** Invalid input is reported without ending the terminal. EOF or Ctrl+C gracefully disconnects; EOF allows a short 50 ms window for final monitor events, without waiting for a device response.
+- **Machine interface:** Terminal has no JSON/JSONL output contract. Worker remains the machine persistent interface and uses its existing runtime.
 
-Text is an escaped log presentation. Stream presents RX text without prefixes
-or event-boundary line breaks: LF creates a newline, CR is omitted, and other
-control characters remain escaped. Output is flushed even without LF. CLI
-UTF-8 decoding remains lossy per RX event, so characters split across events
-may display replacement characters. Stream uses stdout for RX and stderr for
-lifecycle messages, errors, and TX hex logs. `--tx-display off` only hides TX
-presentation; bytes are still sent. For an RX-only capture, use:
+- **Text and Stream:** Text is an escaped log presentation. Stream presents RX text without prefixes or event-boundary line breaks: LF creates a newline, CR is omitted, and other control characters remain escaped. Output is flushed even without LF.
+- **Decoding:** CLI UTF-8 decoding remains lossy per RX event, so characters split across events may display replacement characters.
+- **Output streams:** Stream uses stdout for RX and stderr for lifecycle messages, errors, and TX hex logs.
+- **TX display:** `--tx-display off` only hides TX presentation; bytes are still sent.
+
+For an RX-only capture, use:
 
 ```sh
 serial-tool terminal --mode live --port COM4 --baud 115200 --rx-display stream --tx-display off > rx.txt
@@ -133,19 +112,15 @@ serial-tool auto-tx --mode simulate --baud 115200 --simulation-profile-id loopba
 serial-tool auto-tx --transport tcp --mode live --host 127.0.0.1 --tcp-port 5025 --hex "AA 55" --interval-ms 500
 ```
 
-Live requires the selected transport's resource and forbids `--simulation-profile-id`;
-Simulation requires `--simulation-profile-id loopback-v1` and forbids resource
-options. The command accepts Terminal's connection settings, `--rx-display`, and `--tx-display` options.
-Exactly one of `--text`, `--hex`, or `--file` is required; payloads must be
-nonempty. Text and hex use the same exact-byte rules as `send`. File input is
-read once before connecting; changes to the file do not affect the running
-payload. `--interval-ms` is a required positive integer in milliseconds.
+- **Mode:** Live requires the selected transport's resource and forbids `--simulation-profile-id`; Simulation requires `--simulation-profile-id loopback-v1` and forbids resource options.
+- **Options:** The command accepts Terminal's connection settings, `--rx-display`, and `--tx-display` options.
+- **Payload:** Exactly one of `--text`, `--hex`, or `--file` is required; payloads must be nonempty. Text and hex use the same exact-byte rules as `send`.
+- **File snapshot:** File input is read once before connecting; changes to the file do not affect the running payload.
+- **Interval:** `--interval-ms` is a required positive integer in milliseconds.
 
-Core's persistent runtime sends the first payload immediately and measures each
-subsequent interval from completion of the previous send and flush. It does
-not catch up missed intervals. Ctrl+C stops periodic TX and disconnects;
-connection or device I/O failures exit 3 and release the connection. There is
-no stdin interaction, dry-run, or JSON/JSONL contract for `auto-tx`.
+- **Scheduling:** Core's persistent runtime sends the first payload immediately and measures each subsequent interval from completion of the previous send and flush. It does not catch up missed intervals.
+- **Stop and failures:** Ctrl+C stops periodic TX and disconnects; connection or device I/O failures exit 3 and release the connection.
+- **Limits:** There is no stdin interaction, dry-run, or JSON/JSONL contract for `auto-tx`.
 
 ## Worker RX Streaming (optional)
 
@@ -158,17 +133,10 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id loopbac
 serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodic-rx-v1 --streaming
 ```
 
-Streaming starts with the Worker (`run_bound`) and reports raw incoming RX
-as JSONL `rx` events (`rx_hex` / `rx_bytes`). TX is performed through
-existing asynchronous `send` and `send-file` HTTP commands while RX
-continues. `receive`, `query`, and `run-sequence` are available only
-without `--streaming`, and non-streaming Worker operation is unchanged.
-The simulated `loopback-v1` returns transmitted bytes as RX. The separate
-`periodic-rx-v1` profile autonomously generates an incrementing 4-byte
-big-endian counter every approximately 100 ms, without TX or TX echo;
-it is only valid for Streaming Simulation Workers. No orchestration buffer,
-replay, or device protocol decoding is added.
-See [Serial Worker Contract](../contracts/serial-worker-contract.md).
+- **RX and TX:** Streaming starts with the Worker (`run_bound`) and reports raw incoming RX as JSONL `rx` events (`rx_hex` / `rx_bytes`). TX is performed through existing asynchronous `send` and `send-file` HTTP commands while RX continues.
+- **Command limits:** `receive`, `query`, and `run-sequence` are available only without `--streaming`, and non-streaming Worker operation is unchanged.
+- **Simulation:** The simulated `loopback-v1` returns transmitted bytes as RX. The separate `periodic-rx-v1` profile autonomously generates an incrementing 4-byte big-endian counter every approximately 100 ms, without TX or TX echo; it is only valid for Streaming Simulation Workers.
+- **Boundaries:** No orchestration buffer, replay, or device protocol decoding is added. See [Serial Worker Contract](../contracts/serial-worker-contract.md).
 
 ## Sequences
 
@@ -215,7 +183,9 @@ execution mode; choose those at runtime. See the
 [Serial Sequence contract](../contracts/serial-sequence-contract.md) for the
 complete format.
 
-A `send_file` step uses an absolute local path on the executing machine. It reads the file when the step runs, writes unchanged bytes in 4096-byte chunks, and reports the initial file size and confirmed written bytes without storing the file payload in the TX Transcript. A missing, empty, or unreadable file fails the step and stops subsequent steps.
+- **Path:** A `send_file` step uses an absolute local path on the executing machine.
+- **Execution:** It reads the file when the step runs, writes unchanged bytes in 4096-byte chunks, and reports the initial file size and confirmed written bytes without storing the file payload in the TX Transcript.
+- **Failure:** A missing, empty, or unreadable file fails the step and stops subsequent steps.
 
 ## Worker
 
@@ -229,23 +199,38 @@ serial-tool worker --transport tcp --mode simulate --simulation-profile-id loopb
 serial-tool worker --transport tcp --mode simulate --simulation-profile-id periodic-rx-v1 --streaming --control-port 0
 ```
 
-Worker implements Common v3.0 (`v3-only`): HTTP and runtime JSONL use schema 3,
-while Manifest and ordinary CLI results remain schema 2. `manifest --json`
-declares `multi_job` / `startup` execution and `common.async_jobs` version 1.
-All five commands are `async_job`; there is one active slot, with no extra
-queue, parallel jobs, or cancellation. With `--streaming`, only `send` and
-`send-file` are accepted; other commands remain available without streaming.
+- **Protocol:** Worker implements Common v3.0 (`v3-only`): HTTP and runtime JSONL use schema 3, while Manifest and ordinary CLI results remain schema 2.
+- **Manifest:** `manifest --json` declares `multi_job` / `startup` execution and `common.async_jobs` version 1 and optional `common.streaming` version 1.
+- **Job admission:** All five commands are `async_job`; there is one active slot, with no extra queue, parallel jobs, or cancellation.
+- **Streaming:** With `--streaming`, only `send` and `send-file` are accepted; other commands remain available without streaming.
 
-Worker stdout is JSONL. Its HTTP control plane binds only to `127.0.0.1`, and
-the `ready` event supplies the selected endpoint URLs. A live Worker holds one
-COM port through a persistent session. Simulation profile `loopback-v1` makes
-each written byte available for later reads without opening hardware. `/stop`
-closes the session without sending device-specific bytes. See the
-[Serial Worker contract](../contracts/serial-worker-contract.md) for requests,
-events, and lifecycle details.
+- **Control and events:** Worker stdout is JSONL. Its HTTP control plane binds only to `127.0.0.1`, and the `ready` event supplies the selected endpoint URLs.
+- **Live session:** A live Worker holds one COM port or TCP client connection through a persistent session.
+- **Simulation:** Simulation profile `loopback-v1` makes each written byte available for later reads without opening hardware.
+- **Stop:** `/stop` closes the session without sending device-specific bytes. See the [Serial Worker contract](../contracts/serial-worker-contract.md) for requests, events, and lifecycle details.
 
 Worker commands are `send`, `send-file`, `receive`, `query`, and `run-sequence`.
-Ordinary Worker `receive` supports `single` (default), `delimiter`, `fixed`, and `idle` completion; `query` sends TX before RX and supports `delimiter` (default), `fixed`, and `idle`, but not `single`. Delimiter mode requires `delimiter_hex` and includes it in RX. Fixed mode requires `expected_bytes` and does not accept `max_bytes`; idle mode requires `idle_gap_ms` and uses the transport Read Timeout before the first byte. For non-fixed modes, `max_bytes` is a limit, not a required length. Read Timeout and ReadLimitExceeded fail the job; reported partial Session RX is consumed without clearing OS/device RX, so later operations may receive delayed bytes. Optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator rather than returned directly by Serial Worker. See the [Serial Worker Contract](../contracts/serial-worker-contract.md) for exact arguments and results.
+
+### Ordinary Worker RX completion
+
+`receive_mode` is optional. `query` sends TX before RX and does not support `single`.
+
+| Mode | Receive | Query | Required setting / behavior |
+| --- | --- | --- | --- |
+| `single` | Default | Not supported | One read. |
+| `delimiter` | Supported | Default | `delimiter_hex`; read through the delimiter, including it in RX. |
+| `fixed` | Supported | Supported | `expected_bytes`; succeeds only after receiving exactly that many bytes. Does not accept `max_bytes`. |
+| `idle` | Supported | Supported | `idle_gap_ms`; first byte uses transport Read Timeout, then a quiet gap completes RX. Reaching the byte cap before the quiet gap fails with ReadLimitExceeded. |
+
+- **Receive limit:** For non-fixed modes, `max_bytes` is a limit, not a required length (default 1024).
+- **Success:** Receive/Query results use `rx_hex` and `rx_bytes`.
+- **Failure:** Read Timeout and ReadLimitExceeded fail the job. Confirmed ordinary Receive/Query Read Timeout adds `error.details.reason: "read_timeout"`; partial RX, when supplied by Core, uses `partial_hex` and `partial_bytes`. Legacy `single` Receive timeout has no partial bytes.
+- **Multi-read failure:** On confirmed Read Timeout or ReadLimitExceeded in a multi-read mode, only already-reported Session partial RX is consumed. Unreported trailing Session bytes and unread OS/device RX are retained, so later operations may receive delayed bytes.
+- **Text fields:** Optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator, not returned directly by Serial Worker.
+
+See the [Serial Worker Contract](../contracts/serial-worker-contract.md) for exact arguments and results.
+
+### Raw file jobs
 
 Submit raw files using `POST /command` with, for example:
 
@@ -253,20 +238,18 @@ Submit raw files using `POST /command` with, for example:
 {"schema_version":3,"command":"send-file","arguments":{"path":"C:\\TestData\\payload.bin"},"job_id":"send-file-001"}
 ```
 
-The path must be absolute and accessible on the Worker host. `send-file`
-streams raw bytes in chunks of up to 4 KiB and reports `file_bytes` and
-confirmed `bytes_written`, without payload hex. `/stop` cooperatively stops
-remaining chunks after current I/O returns; an already completed transfer
-remains successful. Simulation retains loopback bytes in memory, so prefer
-small files there. See the Worker contract for partial results and errors.
+- **Path and transfer:** The path must be absolute and accessible on the Worker host. `send-file` streams raw bytes in chunks of up to 4 KiB and reports `file_bytes` and confirmed `bytes_written`, without payload hex.
+- **Stop:** `/stop` cooperatively stops remaining chunks after current I/O returns; an already completed transfer remains successful.
+- **Simulation:** Simulation retains loopback bytes in memory, so prefer small files there. See the Worker contract for partial results and errors.
 
-HTTP `202` acknowledges admission. Completion uses `job_finished` with
-`state: "succeeded"` or `"failed"`, `ok`, `result`, and a Common Error or null;
-`GET /status` exposes the same terminal in `last_job`. `/stop` returns HTTP
-`200`, `status: "accepted"`; shutdown still requires summary, stdout EOF,
-and actual process exit.
+### Job completion and shutdown
 
-`run-sequence` accepts an inline Sequence object whose line settings must
+- **Job admission and completion:** HTTP `202` acknowledges admission. Completion uses `job_finished` with `state: "succeeded"` or `"failed"`, `ok`, `result`, and a Common Error or null; `GET /status` exposes the same terminal in `last_job`.
+- **Shutdown:** `/stop` returns HTTP `200`, `status: "accepted"`; shutdown still requires summary, stdout EOF, and actual process exit.
+
+### Sequence jobs
+
+`run-sequence` accepts an inline Sequence object whose transport and settings must
 match the Worker startup settings. See the
 [Serial Orchestrator workflow contract](../contracts/serial-orchestrator-workflows.md)
 for current integration behavior and boundaries.

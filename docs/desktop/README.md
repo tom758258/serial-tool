@@ -4,19 +4,20 @@ The Windows-first Desktop uses Tauri 2, React, TypeScript and Vite. This README 
 
 ## Setup
 
-Install Rust, Node.js, npm, and the platform prerequisites for Tauri 2. On
-Windows, Desktop uses the system Microsoft Edge WebView2 Runtime. Serial Tool
-checks for a usable runtime before creating a Tauri window. If unavailable, a
-native Windows warning offers Yes to open the [official Microsoft WebView2
-page](https://developer.microsoft.com/microsoft-edge/webview2/) or No to close
-Serial Tool. Neither choice creates an application WebView. Serial Tool does not
-bundle, download, or automatically install WebView2. Install the runtime, then
-restart Serial Tool. If the check passes but Desktop initialization still
-fails, a native startup-error dialog shows the Tauri error details.
+- **Prerequisites:** Install Rust, Node.js, npm, and the platform prerequisites for Tauri 2. On Windows, Desktop uses the system Microsoft Edge WebView2 Runtime.
+- **Startup check:** Serial Tool checks for a usable runtime before creating a Tauri window.
+- **Missing runtime:** If unavailable, a native Windows warning offers Yes to open the [official Microsoft WebView2 page](https://developer.microsoft.com/microsoft-edge/webview2/) or No to close Serial Tool. Neither choice creates an application WebView.
+- **Installation:** Serial Tool does not bundle, download, or automatically install WebView2. Install the runtime, then restart Serial Tool.
+- **Other startup errors:** If the check passes but Desktop initialization still fails, a native startup-error dialog shows the Tauri error details.
 
-From `apps/desktop`, run `npm ci` and `npm run tauri -- dev`. To check the
-frontend, run `npm test`, `npm run typecheck`, and `npm run build`. To compile without an
-installer, run `npm run tauri -- build --no-bundle`.
+From `apps/desktop`:
+
+| Task | Command |
+| --- | --- |
+| Install locked frontend dependencies | `npm ci` |
+| Start source-mode Desktop | `npm run tauri -- dev` |
+| Frontend checks | `npm test`, `npm run typecheck`, `npm run build` |
+| Build without an installer | `npm run tauri -- build --no-bundle` |
 
 The Tauri crate at `apps/desktop/src-tauri` has its own `Cargo.lock`. Check it
 with:
@@ -27,6 +28,8 @@ cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-ta
 cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
+Follow [AGENTS.md](../../AGENTS.md): run the relevant focused checks first, then the applicable baseline.
+
 ## Frontend, locale, and contracts
 
 - `apps/desktop/src/` owns React UI, Terminal/Sequence presentation, and `en`/`zh-TW` translation.
@@ -36,15 +39,9 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 ## Ownership
 
-Tauri commands and the Desktop backend are thin adapters for Core's shared
-persistent runtime, including conversion to the existing UI event and result
-DTOs. One Core owner thread holds the connected `SerialSession` for UART, TCP or Simulation.
-It handles manual sends, periodic scheduling, continuous RX, Sequence
-runs, and disconnect commands. The monitor checks the session's buffered byte
-count and the transport's pending RX count before reading, with a short wait
-between empty polls. Commands are checked before the next monitor read.
-`StepRunner` runs synchronously on the same owner, so the monitor cannot read
-while a Sequence runs, and monitoring resumes afterward. Core rejects manual
-Send, Auto TX, and Sequence as Busy while another send, Auto TX, or Sequence
-is accepted or running; conflicting requests are not queued for later execution.
-The configured connection I/O timeout remains unchanged. Desktop does not use the CLI, Worker, HTTP, or persistent run data.
+- **Adapter:** Tauri commands and the Desktop backend are thin adapters for Core's shared persistent runtime, including conversion to the existing UI event and result DTOs.
+- **I/O ownership:** One Core owner thread holds the connected `SerialSession` for UART, TCP or Simulation. It handles manual sends, periodic scheduling, continuous RX, Sequence runs, and disconnect commands.
+- **Continuous RX:** The monitor checks the session's buffered byte count and the transport's pending RX count before reading, with a short wait between empty polls. Commands are checked before the next monitor read.
+- **Sequence:** `StepRunner` runs synchronously on the same owner, so the monitor cannot read while a Sequence runs, and monitoring resumes afterward.
+- **Busy behavior:** Core rejects manual Send, Auto TX, and Sequence as Busy while another send, Auto TX, or Sequence is accepted or running; conflicting requests are not queued for later execution.
+- **Boundaries:** The configured connection I/O timeout remains unchanged. Desktop does not use the CLI, Worker, HTTP, or persistent run data.
