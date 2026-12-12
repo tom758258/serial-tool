@@ -218,13 +218,15 @@ Worker commands are `send`, `send-file`, `receive`, `query`, and `run-sequence`.
 | Mode | Receive | Query | Required setting / behavior |
 | --- | --- | --- | --- |
 | `single` | Default | Not supported | One read. |
-| `delimiter` | Supported | Default | `delimiter_hex`; the delimiter is included in RX. |
-| `fixed` | Supported | Supported | `expected_bytes`; does not accept `max_bytes`. |
-| `idle` | Supported | Supported | `idle_gap_ms`; uses transport Read Timeout before the first byte. |
+| `delimiter` | Supported | Default | `delimiter_hex`; read through the delimiter, including it in RX. |
+| `fixed` | Supported | Supported | `expected_bytes`; succeeds only after receiving exactly that many bytes. Does not accept `max_bytes`. |
+| `idle` | Supported | Supported | `idle_gap_ms`; first byte uses transport Read Timeout, then a quiet gap completes RX. Reaching the byte cap before the quiet gap fails with ReadLimitExceeded. |
 
-- For non-fixed modes, `max_bytes` is a limit, not a required length.
-- Read Timeout and ReadLimitExceeded fail the job. Reported partial Session RX is consumed without clearing OS/device RX, so later operations may receive delayed bytes.
-- Optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator rather than returned directly by Serial Worker.
+- **Receive limit:** For non-fixed modes, `max_bytes` is a limit, not a required length (default 1024).
+- **Success:** Receive/Query results use `rx_hex` and `rx_bytes`.
+- **Failure:** Read Timeout and ReadLimitExceeded fail the job. Confirmed ordinary Receive/Query Read Timeout adds `error.details.reason: "read_timeout"`; partial RX, when supplied by Core, uses `partial_hex` and `partial_bytes`. Legacy `single` Receive timeout has no partial bytes.
+- **Multi-read failure:** On confirmed Read Timeout or ReadLimitExceeded in a multi-read mode, only already-reported Session partial RX is consumed. Unreported trailing Session bytes and unread OS/device RX are retained, so later operations may receive delayed bytes.
+- **Text fields:** Optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator, not returned directly by Serial Worker.
 
 See the [Serial Worker Contract](../contracts/serial-worker-contract.md) for exact arguments and results.
 

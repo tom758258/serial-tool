@@ -149,19 +149,22 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodi
 
 ### 普通 Worker 的 RX 完成模式
 
-`receive_mode` 可省略。`query` 會先送 TX 再接收。
+`receive_mode` 可省略。`query` 先 TX 後 RX，不支援 `single`。
+
+這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。
 
 | 模式 | Receive | Query | 必填設定／行為 |
 | --- | --- | --- | --- |
 | `single` | 預設 | 不支援 | 單次 Read。 |
-| `delimiter` | 支援 | 預設 | `delimiter_hex`；分隔符包含於 RX。 |
-| `fixed` | 支援 | 支援 | `expected_bytes`；不接受 `max_bytes`。 |
-| `idle` | 支援 | 支援 | `idle_gap_ms`；第一個 Byte 前依傳輸 Read Timeout 等待。 |
+| `delimiter` | 支援 | 預設 | `delimiter_hex`；讀取至分隔符，RX 包含分隔符。 |
+| `fixed` | 支援 | 支援 | `expected_bytes`；必須收滿指定的位元組數才成功，不接受 `max_bytes`。 |
+| `idle` | 支援 | 支援 | `idle_gap_ms`；第一個 Byte 前依傳輸 Read Timeout 等待，之後遇到指定靜默間隔即完成 RX。靜默間隔前達到接收上限則以 ReadLimitExceeded 失敗。 |
 
-- 非 Fixed 模式的 `max_bytes` 是接收上限，不是必須收滿的長度。
-- 這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。
-- Read Timeout／ReadLimitExceeded 會讓 Job 失敗；僅消費已回報的 Session Partial RX，不清除 OS／設備 RX，後續讀取可能收到延遲資料。
-- Worker 保留原始 `rx_hex`、`rx_bytes`；可選的 UTF-8 `rx_text`、`partial_rx_text` 由 Orchestrator 衍生。
+- **接收上限：** 非 Fixed 模式的 `max_bytes` 是接收上限，不是目標長度（預設 1024）。
+- **成功：** Receive／Query 結果使用 `rx_hex`、`rx_bytes`。
+- **失敗：** Read Timeout／ReadLimitExceeded 會讓 Job 失敗。確認為普通 Receive／Query 的 Read Timeout 時，新增 `error.details.reason: "read_timeout"`；Core 提供的部分 RX 使用 `partial_hex`、`partial_bytes`。既有 `single` Receive 逾時不含 Partial Bytes。
+- **多次讀取失敗：** 多次讀取模式確認發生 Read Timeout 或 ReadLimitExceeded 時，只消費已回報的 Session Partial RX。未回報的尾端 Session Bytes 與尚未讀取的 OS／設備 RX 均保留，後續操作可能收到延遲資料。
+- **文字欄位：** 可選的 UTF-8 `rx_text`、`partial_rx_text` 由 Orchestrator 衍生，不是 Serial Worker 原生結果。
 
 確切 JSON 參數與結果請參閱 Serial Worker Contract。
 
