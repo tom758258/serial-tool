@@ -42,7 +42,12 @@ TCP 僅是原始位元組串流 **Client**；指定 Host／IP 與設備 Port，�
 serial-tool send --transport tcp --host 127.0.0.1 --tcp-port 5025 --hex "AA 55"
 ```
 
-UART 預設 8 資料位元、無同位檢查、1 停止位元、無流量控制及 1000 ms 逾時；TCP 預設 3000 ms 連線逾時、1000 ms 共用 I/O 逾時。不可混用 UART／TCP 專用參數。TCP 不負責封包切分或自動重連。
+| 傳輸 | 預設設定 |
+| --- | --- |
+| UART | 8 資料位元、無同位檢查、1 停止位元、無流量控制、1000 ms 逾時 |
+| TCP | 3000 ms 連線逾時、1000 ms 共用 I/O 逾時 |
+
+不可混用 UART／TCP 專用參數。TCP 不負責封包切分或自動重連。
 
 ## 3. 傳送、接收、查詢與 Dry-run
 
@@ -54,7 +59,10 @@ serial-tool query --port COM4 --baud 115200 --text "STATUS?" --until-text "OK" -
 serial-tool send --port COM4 --baud 115200 --hex "AA 55" --dry-run --json
 ```
 
-`send` 的 `--text`、`--hex`、`--file` 必須擇一；`query` 需指定一種 Text／Hex Payload 與一種 Text／Hex Delimiter，不支援檔案。`--text` 原樣傳送 UTF-8，**不自動加 CR／LF**；使用 Hex 可指定非文字位元組。Raw File 不改變檔案內容。Dry-run 僅驗證，不開啟 COM 或 TCP。
+- **輸入：** `send` 的 `--text`、`--hex`、`--file` 必須擇一；`query` 需指定一種 Text／Hex Payload 與一種 Text／Hex Delimiter，不支援檔案。
+- **Text／Hex：** `--text` 原樣傳送 UTF-8，**不自動加 CR／LF**；使用 Hex 可指定非文字位元組。
+- **Raw File：** Raw File 不改變檔案內容。
+- **Dry-run：** Dry-run 僅驗證，不開啟 COM 或 TCP。
 
 `receive`、`query`、`sequence run` 的 `--rx-display hex|text|both` 只影響人類可閱讀的呈現；JSON／JSONL 仍保持原始位元組機器欄位。輸出與 Exit Code 詳 CLI Machine Contract。
 
@@ -66,7 +74,9 @@ serial-tool terminal --transport tcp --mode live --host 127.0.0.1 --tcp-port 502
 serial-tool terminal --mode simulate --baud 115200 --simulation-profile-id loopback-v1
 ```
 
-Terminal 保留單一連線、持續接收 RX，也可由鍵盤輸入 TX。按 Enter 送出一行；透過 `--tx-format text|hex`、`--line-ending none|lf|crlf`、`--rx-display` 和 `--tx-display` 控制資料與畫面。Ctrl+C 或 EOF 可離開。
+- **連線：** Terminal 保留單一連線、持續接收 RX，也可由鍵盤輸入 TX。
+- **輸入與顯示：** 按 Enter 送出一行；透過 `--tx-format text|hex`、`--line-ending none|lf|crlf`、`--rx-display` 和 `--tx-display` 控制資料與畫面。
+- **離開：** Ctrl+C 或 EOF 可離開。
 
 若只希望把 RX 文字／Hex 呈現重新導向至檔案：
 
@@ -84,7 +94,10 @@ serial-tool auto-tx --mode live --port COM4 --baud 115200 --hex "AA 55" --interv
 serial-tool auto-tx --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --file payload.bin --interval-ms 1000
 ```
 
-指定一種非空的 Text／Hex／File Payload 與正整數毫秒間隔。第一筆立即送出，下一次間隔從前一筆傳送結束後起算。檔案在連線前讀取一次，過程中持續接收 RX，按 Ctrl+C 結束。`auto-tx` 不提供 Dry-run 或 JSON／JSONL 模式。
+- **Payload 與間隔：** 指定一種非空的 Text／Hex／File Payload 與正整數毫秒間隔。
+- **時序：** 第一筆立即送出，下一次間隔從前一筆傳送結束後起算。
+- **檔案與停止：** 檔案在連線前讀取一次，過程中持續接收 RX，按 Ctrl+C 結束。
+- **限制：** `auto-tx` 不提供 Dry-run 或 JSON／JSONL 模式。
 
 ## 6. Sequence 檔案
 
@@ -112,7 +125,10 @@ serial-tool sequence run --file sequence.json --mode simulate --simulation-profi
 
 TCP Sequence 改用 `"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}`，執行時指定 `--transport tcp --host HOST --tcp-port PORT`。Sequence 不儲存設備資源或執行模式；Validate 不會開啟連線。正式格式詳 Sequence Contract。
 
-send_file 步驟使用執行主機上的本機絕對路徑，可與 Wait、Read、Repeat 等步驟交錯安排。執行到該步驟時以 4096 位元組分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。結果包含檔名、初始檔案大小及已確認寫入位元組數，不保存檔案完整內容或該步驟的 TX Transcript。普通 Worker 的 run-sequence 使用 Worker 主機可存取的路徑，不會上傳檔案。
+- **路徑與順序：** send_file 步驟使用執行主機上的本機絕對路徑，可與 Wait、Read、Repeat 等步驟交錯安排。
+- **執行與驗證：** 執行到該步驟時以 4096 位元組分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。
+- **結果：** 結果包含檔名、初始檔案大小及已確認寫入位元組數，不保存檔案完整內容或該步驟的 TX Transcript。
+- **Worker：** 普通 Worker 的 run-sequence 使用 Worker 主機可存取的路徑，不會上傳檔案。
 
 ## 7. Worker 與 Streaming
 
@@ -131,7 +147,23 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodi
 
 `periodic-rx-v1` **只供 Streaming Simulation Worker** 使用，不迴送 TX。Streaming Worker 只接受 `send`、`send-file`；RX Event 是原始位元組區段，不保證對應封包。HTTP 接受不代表 Job 完成；Worker Stop 接受也不代表程序已結束。詳 Worker Contract。
 
-一般（非 Streaming）Worker 的 `receive` 支援 `single`（預設）、`delimiter`、`fixed`、`idle` 接收完成模式；`query` 會先送 TX 再接收，支援 `delimiter`（預設）、`fixed`、`idle`。固定長度須設定 `expected_bytes`，靜默間隔須設定 `idle_gap_ms`；`max_bytes` 是接收上限，不是必須收滿的長度。這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。Timeout／ReadLimitExceeded 僅消費已回報的 Session Partial RX，不清除 OS／設備 RX，後續讀取可能收到延遲資料。Worker 保留原始 `rx_hex`、`rx_bytes`；可選的 UTF-8 `rx_text`、`partial_rx_text` 由 Orchestrator 衍生。確切 JSON 參數與結果請參閱 Serial Worker Contract。
+### 普通 Worker 的 RX 完成模式
+
+`receive_mode` 可省略。`query` 會先送 TX 再接收。
+
+| 模式 | Receive | Query | 必填設定／行為 |
+| --- | --- | --- | --- |
+| `single` | 預設 | 不支援 | 單次 Read。 |
+| `delimiter` | 支援 | 預設 | `delimiter_hex`；分隔符包含於 RX。 |
+| `fixed` | 支援 | 支援 | `expected_bytes`；不接受 `max_bytes`。 |
+| `idle` | 支援 | 支援 | `idle_gap_ms`；第一個 Byte 前依傳輸 Read Timeout 等待。 |
+
+- 非 Fixed 模式的 `max_bytes` 是接收上限，不是必須收滿的長度。
+- 這些是供 Orchestrator 使用的 Worker 能力，不代表獨立 CLI、Desktop 或 Sequence 新增相同模式。
+- Read Timeout／ReadLimitExceeded 會讓 Job 失敗；僅消費已回報的 Session Partial RX，不清除 OS／設備 RX，後續讀取可能收到延遲資料。
+- Worker 保留原始 `rx_hex`、`rx_bytes`；可選的 UTF-8 `rx_text`、`partial_rx_text` 由 Orchestrator 衍生。
+
+確切 JSON 參數與結果請參閱 Serial Worker Contract。
 
 ## 8. 常見問題及限制
 

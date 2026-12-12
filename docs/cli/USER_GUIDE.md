@@ -42,7 +42,12 @@ TCP is a raw **client** transport. Use host/IP and a device port, not an HTTP UR
 serial-tool send --transport tcp --host 127.0.0.1 --tcp-port 5025 --hex "AA 55"
 ```
 
-UART defaults to 8 data bits, no parity, 1 stop bit, no flow control, and 1000 ms timeout. TCP defaults to 3000 ms connect timeout and 1000 ms shared I/O timeout. Do not mix UART-only and TCP-only options. TCP does not frame messages or reconnect automatically.
+| Transport | Default settings |
+| --- | --- |
+| UART | 8 data bits, no parity, 1 stop bit, no flow control, 1000 ms timeout |
+| TCP | 3000 ms connect timeout, 1000 ms shared I/O timeout |
+
+Do not mix UART-only and TCP-only options. TCP does not frame messages or reconnect automatically.
 
 ## 3. Send, receive, query and dry-run
 
@@ -54,7 +59,10 @@ serial-tool query --port COM4 --baud 115200 --text "STATUS?" --until-text "OK" -
 serial-tool send --port COM4 --baud 115200 --hex "AA 55" --dry-run --json
 ```
 
-`send` accepts exactly one of `--text`, `--hex`, `--file`; `query` accepts one Text/Hex payload and one Text/Hex delimiter, but not a file. Text sends exact UTF-8 without an automatic CR/LF. Hex supports explicit non-text bytes. Raw file transmission does not transform its contents. Dry-run validates without opening physical or TCP resources.
+- **Inputs:** `send` accepts exactly one of `--text`, `--hex`, `--file`; `query` accepts one Text/Hex payload and one Text/Hex delimiter, but not a file.
+- **Text and hex:** Text sends exact UTF-8 without an automatic CR/LF. Hex supports explicit non-text bytes.
+- **Raw file:** Raw file transmission does not transform its contents.
+- **Dry-run:** Dry-run validates without opening physical or TCP resources.
 
 For `receive`, `query`, and `sequence run`, `--rx-display hex|text|both` affects only human-readable presentation; JSON/JSONL retains canonical raw-byte fields. See the CLI machine contract for format and exit-code details.
 
@@ -66,7 +74,9 @@ serial-tool terminal --transport tcp --mode live --host 127.0.0.1 --tcp-port 502
 serial-tool terminal --mode simulate --baud 115200 --simulation-profile-id loopback-v1
 ```
 
-Terminal keeps one connection and continuously receives while accepting typed TX. Enter submits an input line; `--tx-format text|hex`, `--line-ending none|lf|crlf`, `--rx-display` and `--tx-display` control interaction and display. Exit with Ctrl+C or EOF.
+- **Connection:** Terminal keeps one connection and continuously receives while accepting typed TX.
+- **Input and display:** Enter submits an input line; `--tx-format text|hex`, `--line-ending none|lf|crlf`, `--rx-display` and `--tx-display` control interaction and display.
+- **Exit:** Exit with Ctrl+C or EOF.
 
 For an RX-only display redirected to a file:
 
@@ -84,7 +94,10 @@ serial-tool auto-tx --mode live --port COM4 --baud 115200 --hex "AA 55" --interv
 serial-tool auto-tx --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --file payload.bin --interval-ms 1000
 ```
 
-Specify one nonempty Text/Hex/File payload and a positive interval in milliseconds. The first send is immediate; the next interval starts after the previous send completes. File content is read once before connection. Continuous RX runs until Ctrl+C. `auto-tx` has no dry-run or JSON/JSONL mode.
+- **Payload and interval:** Specify one nonempty Text/Hex/File payload and a positive interval in milliseconds.
+- **Timing:** The first send is immediate; the next interval starts after the previous send completes.
+- **File snapshot:** File content is read once before connection.
+- **Stop and limits:** Continuous RX runs until Ctrl+C. `auto-tx` has no dry-run or JSON/JSONL mode.
 
 ## 6. Sequence files
 
@@ -112,7 +125,10 @@ serial-tool sequence run --file sequence.json --mode simulate --simulation-profi
 
 A TCP Sequence uses `"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}` and is run with `--transport tcp --host HOST --tcp-port PORT`. Neither format stores the device resource or execution mode. Validation does not open a connection. See the Sequence Contract.
 
-A send_file step references an absolute local path on the executing machine. Multiple file steps may be interleaved with Wait, Read and Repeat. At execution time each file is read and transmitted as unmodified raw bytes in 4096-byte chunks; validation checks path syntax but does not open the file. Results contain the file name, initial file size and confirmed written byte count, not the full file bytes or a TX Transcript entry. Ordinary Worker run-sequence resolves the path on the Worker host, without uploading the file.
+- **Path and order:** A send_file step references an absolute local path on the executing machine. Multiple file steps may be interleaved with Wait, Read and Repeat.
+- **Execution and validation:** At execution time each file is read and transmitted as unmodified raw bytes in 4096-byte chunks; validation checks path syntax but does not open the file.
+- **Results:** Results contain the file name, initial file size and confirmed written byte count, not the full file bytes or a TX Transcript entry.
+- **Worker:** Ordinary Worker run-sequence resolves the path on the Worker host, without uploading the file.
 
 ## 7. Worker and streaming
 
@@ -131,7 +147,23 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodi
 
 `periodic-rx-v1` is **only for Streaming Simulation Workers** and does not echo TX. Streaming Workers accept only `send` and `send-file`; RX events carry raw bytes, not guaranteed packet boundaries. HTTP acceptance is not job completion; Worker Stop acceptance is not process exit. See the Worker Contract.
 
-Ordinary (non-streaming) Worker `receive` supports `single` (default), `delimiter`, `fixed`, and `idle` completion modes; Worker `query` sends TX before RX and supports `delimiter` (default), `fixed`, and `idle`. Fixed mode requires `expected_bytes`; idle mode requires `idle_gap_ms`, while `max_bytes` remains a limit rather than a required length. These are Worker capabilities for Orchestrator, not additional standalone CLI, Desktop, or Sequence modes. Timeout and ReadLimitExceeded consume only reported partial Session RX, without clearing OS/device RX; later operations may see delayed data. The Worker retains raw `rx_hex` and `rx_bytes`; optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator. See the Serial Worker Contract for exact JSON arguments and outcomes.
+### Ordinary Worker RX completion
+
+`receive_mode` is optional. `query` sends TX before RX.
+
+| Mode | Receive | Query | Required setting / behavior |
+| --- | --- | --- | --- |
+| `single` | Default | Not supported | One read. |
+| `delimiter` | Supported | Default | `delimiter_hex`; the delimiter is included in RX. |
+| `fixed` | Supported | Supported | `expected_bytes`; does not accept `max_bytes`. |
+| `idle` | Supported | Supported | `idle_gap_ms`; uses transport Read Timeout before the first byte. |
+
+- For non-fixed modes, `max_bytes` is a limit rather than a required length.
+- These are Worker capabilities for Orchestrator, not additional standalone CLI, Desktop, or Sequence modes.
+- Read Timeout and ReadLimitExceeded fail the job. Only reported partial Session RX is consumed; OS/device RX is not cleared, so later operations may see delayed data.
+- The Worker retains raw `rx_hex` and `rx_bytes`; optional UTF-8 `rx_text` and `partial_rx_text` are derived by Orchestrator.
+
+See the Serial Worker Contract for exact JSON arguments and outcomes.
 
 ## 8. Common problems and limits
 

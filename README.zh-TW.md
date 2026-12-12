@@ -60,7 +60,14 @@ scripts/                   # Windows Build、Release Acceptance 與 Help 產生�
 
 ### Windows 發行版（x64）
 
-取得 Windows 發行套件後，先解壓縮至資料夾。執行 `Serial Tool.exe` 啟動桌面介面；使用 CLI 時，在同一資料夾開啟 PowerShell 並執行 `.\serial-tool.exe --help`。套件包含兩個免安裝 EXE 與授權資訊；Desktop 仍需要系統提供的 Microsoft Edge WebView2 Runtime。兩種介面均內建英文及繁體中文離線說明。
+取得 Windows 發行套件後：
+
+1. 解壓縮至資料夾。
+2. 執行 `Serial Tool.exe` 啟動 Desktop，或在同一資料夾開啟 PowerShell 並執行 `.\serial-tool.exe --help` 使用 CLI。
+
+- **套件：** 兩個免安裝 EXE 與授權資訊。
+- **Desktop 需求：** 系統提供的 Microsoft Edge WebView2 Runtime。
+- **Help：** 兩種介面均內建英文及繁體中文離線說明。
 
 ### 從原始碼建置
 
@@ -95,7 +102,28 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 
 一般開發沿用既有 Linux／Windows Rust 與 Desktop CI；預設不需要實體硬體。聚焦驗證及測試選擇請參閱 [AGENTS.md](AGENTS.md) 與 [Testing Guidelines](docs/testing-guidelines.md)。
 
-**僅在 Windows 正式發布候選版本**，於既有 GitHub 手動 **Build Windows CLI and Desktop** Action 選擇 **release-acceptance**，或於乾淨且已提交的 HEAD 本機執行 `.\scripts\release-acceptance.ps1`。Action 預設 **build**，維持原本單純建置流程。腳本重用 `build-all.ps1`，比對版本、驗證雙 EXE，在被 Git 忽略的 `release/` 目錄產生 `serial-tool-<version>-windows-x64.zip` 與其 SHA-256 `checksums.txt`，並於被 Git 忽略的 `reports/` 目錄產生 PASS／FAIL 報告。Windows ZIP 包含 `serial-tool-<version>/` 資料夾、雙 EXE 及授權聲明；驗收比對封裝內容與建置、來源檔案，並對解壓縮後的 CLI 執行無硬體 Smoke 檢查。Action 以 `serial-tool-release-acceptance-<short-commit>.zip` 提供已驗收的 ZIP 與 Checksum，驗收證據仍以獨立、依 Run 區分的 Artifact 提供。這不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
+**僅在 Windows 正式發布候選版本**使用以下任一驗收入口：
+
+| 入口 | 操作 |
+| --- | --- |
+| GitHub Actions | 於既有手動 **Build Windows CLI and Desktop** Workflow 選擇 **release-acceptance**；預設 **build** 維持原本單純建置流程。 |
+| 本機 PowerShell | 於乾淨且已提交的 HEAD 執行 `.\scripts\release-acceptance.ps1`。 |
+
+腳本重用 `build-all.ps1`，執行以下檢查：
+
+- 比對版本、驗證雙 EXE。
+- 準備 ZIP 並比對封裝內容與建置、來源檔案。
+- 對解壓縮後的 CLI 執行無硬體 Smoke 檢查。
+
+| 輸出 | 位置或內容 |
+| --- | --- |
+| 發布 ZIP | 被 Git 忽略的 `release/serial-tool-<version>-windows-x64.zip`；內含 `serial-tool-<version>/` 資料夾、雙 EXE 及授權聲明。 |
+| SHA-256 Checksum | 被 Git 忽略的 `release/checksums.txt`。 |
+| PASS／FAIL 報告 | 被 Git 忽略的 `reports/`。 |
+| Actions 候選 Artifact | `serial-tool-release-acceptance-<short-commit>.zip`，內含已驗收的 ZIP 與 Checksum。 |
+| Actions 驗收證據 | 獨立、依 Run 區分的 Artifact。 |
+
+此驗收不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
 
 ## 文件導覽
 
@@ -105,15 +133,23 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 - [Desktop 說明](docs/desktop/README.zh-TW.md)
 - [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)
 - [離線說明維護文件](docs/help/README.md)
+- [貢獻指南（英文）](docs/CONTRIBUTING.md)
 - [版本更新紀錄](CHANGELOG.md)
 
-工程文件：[Repository 架構](docs/architecture/monorepo-layout.md)、[CLI JSON／JSONL 合約](docs/contracts/serial-cli-jsonl-contract.md)、[Worker 合約](docs/contracts/serial-worker-contract.md)、[序列合約](docs/contracts/serial-sequence-contract.md) 及 [Orchestrator 整合合約](docs/contracts/serial-orchestrator-workflows.md)。共用 Common 合約亦放在 [contracts](docs/contracts/)。
+### 工程文件
+
+- [Repository 架構](docs/architecture/monorepo-layout.md)
+- [CLI JSON／JSONL 合約](docs/contracts/serial-cli-jsonl-contract.md)
+- [Worker 合約](docs/contracts/serial-worker-contract.md)
+- [序列合約](docs/contracts/serial-sequence-contract.md)
+- [Orchestrator 整合合約](docs/contracts/serial-orchestrator-workflows.md)
+- [Contracts 目錄](docs/contracts/)，包含共用 Common 合約。
 
 機器可讀欄位、Worker 生命週期及 Sequence JSON 以正式合約為準，而非翻譯後的指南。CLI `--help` 用於指令參數說明；`serial-tool user-guide [--lang en|zh-TW]` 可透過預設瀏覽器開啟內建雙語 CLI 離線指南；Desktop 仍提供獨立的雙語離線說明視窗。
 
 ## 參與開發
 
-提交 Pull Request 前請先閱讀 [AGENTS.md](AGENTS.md)、[Testing Guidelines](docs/testing-guidelines.md) 及適用的[機器合約](docs/contracts/)。請保持變更範圍精簡，不將模擬、CI 或打包測試宣稱為實機驗證。
+請先參考[貢獻指南（英文）](docs/CONTRIBUTING.md)。提交 Pull Request 前請先閱讀 [AGENTS.md](AGENTS.md)、[Testing Guidelines](docs/testing-guidelines.md) 及適用的[機器合約](docs/contracts/)。請保持變更範圍精簡，不將模擬、CI 或打包測試宣稱為實機驗證。
 
 ## 授權與免責聲明
 
