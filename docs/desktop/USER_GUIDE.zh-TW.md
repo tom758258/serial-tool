@@ -38,8 +38,8 @@ Windows 必須安裝系統 Microsoft Edge WebView2 Runtime；如果未偵測到�
 
 | 傳輸（實機） | 設定及控制 |
 | --- | --- |
-| COM 埠（COM Port） | 選擇實體 COM 埠；「重新整理 COM 埠（Refresh ports）」會列出 COM 埠與 USB 中繼資料，**不會**先開啟它們。依設備設定鮑率（Baud rate）、資料位元（Data bits）、同位檢查（Parity）、停止位元（Stop bits）、流量控制（Flow control）與逾時（Timeout (ms)）。 |
-| TCP/IP | 輸入主機（Host）的主機名稱／IPv4／IPv6、設備埠號（Port，1～65535）、連線逾時（Connect Timeout (ms)，預設 3000 ms）、共用讀寫 I/O 逾時（I/O Timeout (ms)，預設 1000 ms）。 |
+| COM 埠（COM Port） | 選擇實體 COM 埠；「重新整理 COM 埠（Refresh ports）」會列出 COM 埠與 USB 中繼資料，**不會**先開啟它們。依設備設定鮑率（Baud rate）、資料位元（Data bits）、同位檢查（Parity）、停止位元（Stop bits）、流量控制（Flow control）與逾時（ms）（Timeout (ms)）。 |
+| TCP/IP | 輸入主機（Host）的主機名稱／IPv4／IPv6、設備埠號（Port，1～65535）、連線逾時（ms）（Connect Timeout (ms)），預設 3000 ms；共用讀寫 I/O 逾時（ms）（I/O Timeout (ms)），預設 1000 ms。 |
 
 - 主機與埠號是不同欄位，不要填完整 HTTP URL。
 - TCP 是原始位元組串流 **Client**，沒有 HTTP、封包切分、自動重連；連線逾時不保證涵蓋 DNS 與全部候選位址嘗試的總時間。
@@ -49,7 +49,7 @@ Windows 必須安裝系統 Microsoft Edge WebView2 Runtime；如果未偵測到�
 
 切換 COM／TCP 分頁會各自保留此次執行期間的輸入值，**關閉程式後不保存連線設定**。按「連線（Connect）」時會驗證數值設定。
 
-- **鎖定設定：** 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式；先按「中斷連線（Disconnect）」才能切換。
+- **鎖定設定：** 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式。只有已連線狀態可按「中斷連線（Disconnect）」。若正在連線或執行序列，請等待操作結束；若仍為已連線，先中斷連線，若已未連線則可直接切換。中斷連線中須等待完成。
 - **連線選項（Connection options）：** 齒輪選項可再按一次、點外側或按 Escape 收合（Escape 恢復焦點）；收合不會清除模式。
 - **狀態及 RX：** 畫面頂端顯示 COM／TCP、模式及連線狀態；連線後兩種傳輸都自動持續接收 RX。
 
@@ -138,9 +138,9 @@ Windows 必須安裝系統 Microsoft Edge WebView2 Runtime；如果未偵測到�
 | 傳送文字（Send Text） | 傳送 UTF-8 文字位元組。 |
 | 傳送位元組（Send Bytes） | 傳送原始位元組。 |
 | 「傳送檔案（原始資料）」（Send File (Raw)） | 原樣傳送本機檔案。 |
-| 等待（Wait） | 等待指定的持續時間（Duration ms）。 |
+| 等待（Wait） | 等待指定的持續時間（ms）（Duration ms）。 |
 | 讀取（Read） | 執行有界讀取，不超過最大位元組數（Max bytes）。 |
-| 讀取直到（Read Until） | 讀取至指定分隔符號（Delimiter hex），並受最大位元組數限制。 |
+| 讀取直到（Read Until） | 讀取至指定分隔符號（Hex）（Delimiter hex），並受最大位元組數限制。 |
 | 重複（Repeat） | 依設定次數（Count）重複執行子步驟，支援巢狀重複。 |
 
 在步驟工具箱（Palette）選擇步驟類型（Step type）並新增至步驟（Steps）清單。屬性（Properties）顯示選定步驟的說明與設定。編輯中的草稿可以暫時不合法，但驗證（Validate）、儲存（Save）、執行序列（Run Sequence）都透過 Core 的 Sequence v1 Parser 和驗證。
@@ -193,7 +193,7 @@ Sequence JSON 使用 `transport: {type, settings}`，舊的根欄位 `serial` �
 
 ## 常見問題與限制
 
-- **不能切換 COM／TCP：** 先按「中斷連線（Disconnect）」，連線中或執行中會鎖定設定。
+- **不能切換 COM／TCP：** 連線中、執行中或中斷連線中須等待操作結束。若為已連線（Connected），先按「中斷連線（Disconnect）」並等待完成；若已未連線（Disconnected），可直接切換。
 - **文字亂碼：** 用 Hex 檢查原始位元組；文字是顯示方式，不是設備解碼器。
 - **文字（Text）傳送後沒有回覆：** 確認設備是否要求 CR／LF；文字不會自動加入。
 - **TCP 連線失敗：** 檢查主機（Host）／IP 與埠號（Port），不要填 HTTP URL；不會自動重連。

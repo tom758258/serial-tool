@@ -78,11 +78,11 @@
 <tbody>
 <tr>
 <td>COM 埠（COM Port）</td>
-<td>選擇實體 COM 埠；「重新整理 COM 埠（Refresh ports）」會列出 COM 埠與 USB 中繼資料，<strong>不會</strong>先開啟它們。依設備設定鮑率（Baud rate）、資料位元（Data bits）、同位檢查（Parity）、停止位元（Stop bits）、流量控制（Flow control）與逾時（Timeout (ms)）。</td>
+<td>選擇實體 COM 埠；「重新整理 COM 埠（Refresh ports）」會列出 COM 埠與 USB 中繼資料，<strong>不會</strong>先開啟它們。依設備設定鮑率（Baud rate）、資料位元（Data bits）、同位檢查（Parity）、停止位元（Stop bits）、流量控制（Flow control）與逾時（ms）（Timeout (ms)）。</td>
 </tr>
 <tr>
 <td>TCP/IP</td>
-<td>輸入主機（Host）的主機名稱／IPv4／IPv6、設備埠號（Port，1～65535）、連線逾時（Connect Timeout (ms)，預設 3000 ms）、共用讀寫 I/O 逾時（I/O Timeout (ms)，預設 1000 ms）。</td>
+<td>輸入主機（Host）的主機名稱／IPv4／IPv6、設備埠號（Port，1～65535）、連線逾時（ms）（Connect Timeout (ms)），預設 3000 ms；共用讀寫 I/O 逾時（ms）（I/O Timeout (ms)），預設 1000 ms。</td>
 </tr>
 </tbody>
 </table>
@@ -98,7 +98,7 @@
 </ul>
 <p>切換 COM／TCP 分頁會各自保留此次執行期間的輸入值，<strong>關閉程式後不保存連線設定</strong>。按「連線（Connect）」時會驗證數值設定。</p>
 <ul>
-<li><strong>鎖定設定：</strong> 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式；先按「中斷連線（Disconnect）」才能切換。</li>
+<li><strong>鎖定設定：</strong> 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式。只有已連線狀態可按「中斷連線（Disconnect）」。若正在連線或執行序列，請等待操作結束；若仍為已連線，先中斷連線，若已未連線則可直接切換。中斷連線中須等待完成。</li>
 <li><strong>連線選項（Connection options）：</strong> 齒輪選項可再按一次、點外側或按 Escape 收合（Escape 恢復焦點）；收合不會清除模式。</li>
 <li><strong>狀態及 RX：</strong> 畫面頂端顯示 COM／TCP、模式及連線狀態；連線後兩種傳輸都自動持續接收 RX。</li>
 </ul>
@@ -258,7 +258,7 @@
 </tr>
 <tr>
 <td>等待（Wait）</td>
-<td>等待指定的持續時間（Duration ms）。</td>
+<td>等待指定的持續時間（ms）（Duration ms）。</td>
 </tr>
 <tr>
 <td>讀取（Read）</td>
@@ -266,7 +266,7 @@
 </tr>
 <tr>
 <td>讀取直到（Read Until）</td>
-<td>讀取至指定分隔符號（Delimiter hex），並受最大位元組數限制。</td>
+<td>讀取至指定分隔符號（Hex）（Delimiter hex），並受最大位元組數限制。</td>
 </tr>
 <tr>
 <td>重複（Repeat）</td>
@@ -380,7 +380,7 @@
 </ul>
 <h2 id="常見問題與限制">常見問題與限制</h2>
 <ul>
-<li><strong>不能切換 COM／TCP：</strong> 先按「中斷連線（Disconnect）」，連線中或執行中會鎖定設定。</li>
+<li><strong>不能切換 COM／TCP：</strong> 連線中、執行中或中斷連線中須等待操作結束。若為已連線（Connected），先按「中斷連線（Disconnect）」並等待完成；若已未連線（Disconnected），可直接切換。</li>
 <li><strong>文字亂碼：</strong> 用 Hex 檢查原始位元組；文字是顯示方式，不是設備解碼器。</li>
 <li><strong>文字（Text）傳送後沒有回覆：</strong> 確認設備是否要求 CR／LF；文字不會自動加入。</li>
 <li><strong>TCP 連線失敗：</strong> 檢查主機（Host）／IP 與埠號（Port），不要填 HTTP URL；不會自動重連。</li>
