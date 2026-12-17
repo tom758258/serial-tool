@@ -107,19 +107,15 @@ Routine development uses the existing Linux/Windows Rust and Desktop CI. Tests r
 | Entry point | Action |
 | --- | --- |
 | GitHub Actions | Select **release-acceptance** in the existing manual **Build Windows CLI and Desktop** workflow. Its default **build** mode remains the ordinary build. |
-| Local PowerShell | Run `.\scripts\release-acceptance.ps1` from a clean, committed HEAD. |
+| Local PowerShell | From a clean, committed HEAD, install the locked Help dependency with `python -m pip install -r scripts/requirements-help.txt`, then run `.\scripts\release-acceptance.ps1`. |
 
-The script reuses `build-all.ps1` and performs the following checks:
-
-- Verify versions and both built EXEs.
-- Stage and verify the ZIP contents against the build and source files.
-- Run hardware-free CLI smoke checks on the extracted executable.
+The script checks source and locked versions, then runs the Core/CLI/Worker, Tauri, Desktop frontend, Offline Help, and package checks once without hardware. After the tests pass, `build-all.ps1` builds the two release EXEs once. Acceptance verifies the ZIP contents and exercises the extracted CLI and a Worker loopback query through a clean shutdown. The workflow verifies the report and both artifact hashes before uploading the same candidate files.
 
 | Output | Location or contents |
 | --- | --- |
-| Release ZIP | Ignored `release/serial-tool-<version>-windows-x64.zip`; contains a `serial-tool-<version>/` folder with both EXEs and license notices. |
-| SHA-256 checksum | Ignored `release/checksums.txt`. |
-| PASS/FAIL report | Ignored `reports/`. |
+| Release ZIP | `serial-tool-<version>-windows-x64.zip` in its own ignored candidate directory under `release/`. The ZIP contains both EXEs and license notices under `serial-tool-<version>/`. |
+| SHA-256 checksum | `checksums.txt` next to the release ZIP. |
+| PASS/FAIL report | `report.json` and `summary.md` under `reports/release-acceptance/<run>/`, with tool versions, test outcomes, step durations, and both artifact hashes when available. |
 | Actions candidate artifact | `serial-tool-release-acceptance-<short-commit>.zip`, containing the accepted ZIP and checksum. |
 | Actions acceptance evidence | Separate run-specific artifact. |
 

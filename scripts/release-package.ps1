@@ -92,3 +92,20 @@ function Assert-SerialReleasePackage {
         $archive.Dispose()
     }
 }
+
+function Get-SerialReleaseArtifactHashes {
+    param([string]$CandidateDir, [string]$Version)
+    $zipPath = Join-Path $CandidateDir "serial-tool-$Version-windows-x64.zip"
+    $checksumPath = Join-Path $CandidateDir 'checksums.txt'
+    return [pscustomobject]@{
+        zip_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+        checksums_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $checksumPath).Hash.ToLowerInvariant()
+    }
+}
+
+function Assert-SerialReleaseArtifactHashes {
+    param([string]$CandidateDir, [string]$Version, [pscustomobject]$Expected)
+    $actual = Get-SerialReleaseArtifactHashes -CandidateDir $CandidateDir -Version $Version
+    if ($actual.zip_sha256 -cne $Expected.zip_sha256) { throw 'Release ZIP SHA-256 mismatch.' }
+    if ($actual.checksums_sha256 -cne $Expected.checksums_sha256) { throw 'Release checksums.txt SHA-256 mismatch.' }
+}

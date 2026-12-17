@@ -49,9 +49,23 @@ try {
     }
 
     $checksumPath = Join-Path $candidate 'checksums.txt'
+    $hashes = Get-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version
+    Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
     $checksum = [IO.File]::ReadAllBytes($checksumPath)
     [IO.File]::WriteAllText($checksumPath, 'invalid')
     Assert-Rejected 'checksum mismatch'
+    [IO.File]::WriteAllBytes($checksumPath, $checksum)
+
+    # A line-ending change keeps the ZIP checksum valid but changes the accepted checksum file.
+    $checksumLine = @(Get-Content -LiteralPath $checksumPath)[0]
+    [IO.File]::WriteAllText($checksumPath, $checksumLine)
+    Assert-SerialReleasePackage -RepoRoot $root -CandidateDir $candidate -Version $version
+    try {
+        Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
+        throw 'Changed checksums.txt was accepted.'
+    } catch {
+        if ($_.Exception.Message -cne 'Release checksums.txt SHA-256 mismatch.') { throw }
+    }
     [IO.File]::WriteAllBytes($checksumPath, $checksum)
 
     $extra = Join-Path $candidate 'unexpected.txt'
@@ -78,6 +92,12 @@ try {
         }
     } finally {
         $archive.Dispose()
+    }
+    try {
+        Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
+        throw 'Changed release ZIP was accepted.'
+    } catch {
+        if ($_.Exception.Message -cne 'Release ZIP SHA-256 mismatch.') { throw }
     }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
     [IO.File]::WriteAllLines($checksumPath, [string[]]@("$hash  $zipName"), [Text.UTF8Encoding]::new($false))
