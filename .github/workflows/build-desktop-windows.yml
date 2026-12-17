@@ -115,8 +115,8 @@ jobs:
           }
           $candidate = Join-Path $PWD.Path $candidatePath
           . ./scripts/release-package.ps1
-          Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $report.artifact_hashes
-          Assert-SerialReleasePackage -RepoRoot $PWD.Path -CandidateDir $candidate -Version $version
+          Assert-SerialReleaseCandidateUnchanged -RepoRoot $PWD.Path -CandidateDir $candidate `
+            -Version $version -ExpectedHashes $report.artifact_hashes
           $shortSha = (git rev-parse --short=7 HEAD).Trim()
           if ($LASTEXITCODE -ne 0 -or -not $shortSha) { throw "Unable to determine short commit SHA." }
           "short_sha=$shortSha" >> $env:GITHUB_OUTPUT

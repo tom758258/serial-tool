@@ -240,7 +240,8 @@ try {
         }
     }
     Invoke-Step "candidate-unchanged" {
-        Assert-SerialReleaseArtifactHashes -CandidateDir $script:CandidateDir -Version $script:Version -Expected $script:ArtifactHashes
+        Assert-SerialReleaseCandidateUnchanged -RepoRoot $repoRoot -CandidateDir $script:CandidateDir `
+            -Version $script:Version -ExpectedHashes $script:ArtifactHashes
     }
     $script:Ok = $true
 } catch {

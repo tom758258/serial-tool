@@ -50,7 +50,7 @@ try {
 
     $checksumPath = Join-Path $candidate 'checksums.txt'
     $hashes = Get-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version
-    Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
+    Assert-SerialReleaseCandidateUnchanged -RepoRoot $root -CandidateDir $candidate -Version $version -ExpectedHashes $hashes
     $checksum = [IO.File]::ReadAllBytes($checksumPath)
     [IO.File]::WriteAllText($checksumPath, 'invalid')
     Assert-Rejected 'checksum mismatch'
@@ -61,16 +61,22 @@ try {
     [IO.File]::WriteAllText($checksumPath, $checksumLine)
     Assert-SerialReleasePackage -RepoRoot $root -CandidateDir $candidate -Version $version
     try {
-        Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
+        Assert-SerialReleaseCandidateUnchanged -RepoRoot $root -CandidateDir $candidate -Version $version -ExpectedHashes $hashes
         throw 'Changed checksums.txt was accepted.'
     } catch {
         if ($_.Exception.Message -cne 'Release checksums.txt SHA-256 mismatch.') { throw }
     }
     [IO.File]::WriteAllBytes($checksumPath, $checksum)
 
+    # Adding a directory entry after the snapshot leaves both artifact hashes unchanged.
     $extra = Join-Path $candidate 'unexpected.txt'
     [IO.File]::WriteAllText($extra, 'unexpected')
-    Assert-Rejected 'exactly the Windows ZIP'
+    try {
+        Assert-SerialReleaseCandidateUnchanged -RepoRoot $root -CandidateDir $candidate -Version $version -ExpectedHashes $hashes
+        throw 'An extra file in the accepted candidate directory was allowed.'
+    } catch {
+        if (-not $_.Exception.Message.Contains('exactly the Windows ZIP')) { throw }
+    }
     Remove-Item -LiteralPath $extra
 
     # Recompute the outer checksum after tampering; the source comparison must still reject it.
@@ -94,7 +100,7 @@ try {
         $archive.Dispose()
     }
     try {
-        Assert-SerialReleaseArtifactHashes -CandidateDir $candidate -Version $version -Expected $hashes
+        Assert-SerialReleaseCandidateUnchanged -RepoRoot $root -CandidateDir $candidate -Version $version -ExpectedHashes $hashes
         throw 'Changed release ZIP was accepted.'
     } catch {
         if ($_.Exception.Message -cne 'Release ZIP SHA-256 mismatch.') { throw }

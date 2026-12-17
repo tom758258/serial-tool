@@ -109,3 +109,9 @@ function Assert-SerialReleaseArtifactHashes {
     if ($actual.zip_sha256 -cne $Expected.zip_sha256) { throw 'Release ZIP SHA-256 mismatch.' }
     if ($actual.checksums_sha256 -cne $Expected.checksums_sha256) { throw 'Release checksums.txt SHA-256 mismatch.' }
 }
+
+function Assert-SerialReleaseCandidateUnchanged {
+    param([string]$RepoRoot, [string]$CandidateDir, [string]$Version, [pscustomobject]$ExpectedHashes)
+    Assert-SerialReleaseArtifactHashes -CandidateDir $CandidateDir -Version $Version -Expected $ExpectedHashes
+    Assert-SerialReleasePackage -RepoRoot $RepoRoot -CandidateDir $CandidateDir -Version $Version
+}
