@@ -1,3 +1,6 @@
+[CmdletBinding()]
+param([switch]$SkipNpmCi)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -21,10 +24,13 @@ try {
     Write-Host "Building Tauri Desktop..."
     Push-Location $desktopDir
     try {
-        & npm.cmd ci
-        if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)." }
+        # Release acceptance has already installed the locked frontend dependencies for its tests.
+        if (-not $SkipNpmCi) {
+            & npm.cmd ci
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)." }
+        }
 
-        & npm.cmd run tauri build -- --no-bundle
+        & npm.cmd run tauri build -- --no-bundle -- --locked
         if ($LASTEXITCODE -ne 0) { throw "Desktop build failed (exit $LASTEXITCODE)." }
     }
     finally {

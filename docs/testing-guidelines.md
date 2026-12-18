@@ -25,8 +25,8 @@ Check that important links exist, commands and paths are current, and published 
 ## Validation responsibility
 
 - Run the smallest tests covering the changed boundary first. Run applicable AGENTS.md Rust/Tauri/frontend baseline when practical, without a new platform matrix.
-- Existing `.github/workflows/ci.yml` covers Rust and Desktop on Linux and Windows. `scripts/build-all.ps1` produces two Windows EXEs with basic CLI smoke; the manual Windows Build workflow does not constitute formal release acceptance.
-- Reserve `scripts/release-acceptance.ps1` for Windows release candidates or relevant packaging/distribution changes. It requires a clean committed HEAD, reuses the build script, validates packaged outputs without hardware, and emits a report. It does not create a tag or Release.
+- Existing `.github/workflows/ci.yml` covers Rust and Desktop on Linux and Windows. The manual Windows workflow defaults to ordinary Build, which runs `scripts/build-all.ps1` to produce two Windows EXEs and check basic CLI startup.
+- Reserve `scripts/release-acceptance.ps1` for Windows release candidates or relevant packaging/distribution changes. It requires a clean committed HEAD and runs the hardware-free Rust workspace, Tauri, frontend tests and typecheck, Offline Help tests and synchronization, and package checks once before building the release EXEs with the shared builder. It verifies the ZIP contents, runs CLI and Worker loopback smoke checks on the extracted executable, and records the step results and artifact hashes. The workflow checks this report and the actual candidate files before upload. Tagging and release publication remain manual.
 - Real COM/remote TCP validation is separate, explicitly authorized, and only needed when device/transport behavior warrants it. Never infer hardware coverage from simulation, CI, or release acceptance.
 - Report tested commit/platform and distinguish PASS, FAIL, SKIPPED, BLOCKED, and NOT RUN. Environment-blocked and unexecuted checks are not PASS.
 

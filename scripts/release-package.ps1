@@ -43,6 +43,31 @@ function New-SerialReleasePackage {
         [System.Text.UTF8Encoding]::new($false))
 }
 
+function Assert-SerialReleaseX64Executable {
+    param([string]$Path)
+    $name = Split-Path -Leaf $Path
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+    try {
+        # The DOS header stores the PE offset at 0x3c. The Machine field follows the PE signature.
+        if ($reader.BaseStream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5a4d) {
+            throw "Invalid Windows PE header: $name"
+        }
+        $reader.BaseStream.Position = 0x3c
+        $peOffset = $reader.ReadInt32()
+        if ($peOffset -lt 64 -or $peOffset -gt ($reader.BaseStream.Length - 6)) {
+            throw "Invalid Windows PE header: $name"
+        }
+        $reader.BaseStream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid Windows PE header: $name" }
+        $machine = $reader.ReadUInt16()
+        if ($machine -ne 0x8664) {
+            throw ('Expected a Windows x64 EXE: {0} (PE Machine 0x{1:X4})' -f $name, $machine)
+        }
+    } finally {
+        $reader.Dispose()
+    }
+}
+
 function Assert-SerialReleasePackage {
     param([string]$RepoRoot, [string]$CandidateDir, [string]$Version)
     $bundleName = "serial-tool-$Version"
@@ -62,6 +87,10 @@ function Assert-SerialReleasePackage {
     }
 
     $payload = Get-SerialReleasePayload -RepoRoot $RepoRoot
+    # The payload hashes below also require the packaged EXEs to match these checked files.
+    foreach ($name in @('serial-tool.exe', 'Serial Tool.exe')) {
+        Assert-SerialReleaseX64Executable -Path $payload[$name]
+    }
     $expectedFiles = @($payload.Keys | ForEach-Object { "$bundleName/$_" })
     $allowedDirectories = @("$bundleName/", "$bundleName/licenses/")
     $seen = @()
@@ -91,4 +120,27 @@ function Assert-SerialReleasePackage {
     } finally {
         $archive.Dispose()
     }
+}
+
+function Get-SerialReleaseArtifactHashes {
+    param([string]$CandidateDir, [string]$Version)
+    $zipPath = Join-Path $CandidateDir "serial-tool-$Version-windows-x64.zip"
+    $checksumPath = Join-Path $CandidateDir 'checksums.txt'
+    return [pscustomobject]@{
+        zip_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+        checksums_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $checksumPath).Hash.ToLowerInvariant()
+    }
+}
+
+function Assert-SerialReleaseArtifactHashes {
+    param([string]$CandidateDir, [string]$Version, [pscustomobject]$Expected)
+    $actual = Get-SerialReleaseArtifactHashes -CandidateDir $CandidateDir -Version $Version
+    if ($actual.zip_sha256 -cne $Expected.zip_sha256) { throw 'Release ZIP SHA-256 mismatch.' }
+    if ($actual.checksums_sha256 -cne $Expected.checksums_sha256) { throw 'Release checksums.txt SHA-256 mismatch.' }
+}
+
+function Assert-SerialReleaseCandidateUnchanged {
+    param([string]$RepoRoot, [string]$CandidateDir, [string]$Version, [pscustomobject]$ExpectedHashes)
+    Assert-SerialReleaseArtifactHashes -CandidateDir $CandidateDir -Version $Version -Expected $ExpectedHashes
+    Assert-SerialReleasePackage -RepoRoot $RepoRoot -CandidateDir $CandidateDir -Version $Version
 }

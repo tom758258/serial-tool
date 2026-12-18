@@ -107,19 +107,15 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 | 入口 | 操作 |
 | --- | --- |
 | GitHub Actions | 於既有手動 **Build Windows CLI and Desktop** Workflow 選擇 **release-acceptance**；預設 **build** 維持原本單純建置流程。 |
-| 本機 PowerShell | 於乾淨且已提交的 HEAD 執行 `.\scripts\release-acceptance.ps1`。 |
+| 本機 PowerShell | 於乾淨且已提交的 HEAD 執行 `python -m pip install -r scripts/requirements-help.txt` 安裝鎖定版本的離線說明套件，再執行 `.\scripts\release-acceptance.ps1`。 |
 
-腳本重用 `build-all.ps1`，執行以下檢查：
-
-- 比對版本、驗證雙 EXE。
-- 準備 ZIP 並比對封裝內容與建置、來源檔案。
-- 對解壓縮後的 CLI 執行無硬體 Smoke 檢查。
+腳本檢查來源與鎖定版本後，執行一次 Core／CLI／Worker、Tauri、Desktop 前端、離線說明及封裝的無硬體檢查。測試通過後，由 `build-all.ps1` 建置兩個正式 EXE，各建置一次。驗收會比對 ZIP 內容，並執行解壓縮後的 CLI，驗證 Worker 模擬收發及正常結束。Workflow 上傳原始候選成品前，會核對報告與兩個成品的雜湊。
 
 | 輸出 | 位置或內容 |
 | --- | --- |
-| 發布 ZIP | 被 Git 忽略的 `release/serial-tool-<version>-windows-x64.zip`；內含 `serial-tool-<version>/` 資料夾、雙 EXE 及授權聲明。 |
-| SHA-256 Checksum | 被 Git 忽略的 `release/checksums.txt`。 |
-| PASS／FAIL 報告 | 被 Git 忽略的 `reports/`。 |
+| 發布 ZIP | `serial-tool-<version>-windows-x64.zip` 位於 `release/` 下獨立且被 Git 忽略的候選目錄。ZIP 內的 `serial-tool-<version>/` 包含雙 EXE 及授權聲明。 |
+| SHA-256 Checksum | 與發布 ZIP 同目錄的 `checksums.txt`。 |
+| PASS／FAIL 報告 | `reports/release-acceptance/<run>/` 下的 `report.json` 與 `summary.md`，記錄工具版本、測試結果、階段耗時及已產生成品的雜湊。 |
 | Actions 候選 Artifact | `serial-tool-release-acceptance-<short-commit>.zip`，內含已驗收的 ZIP 與 Checksum。 |
 | Actions 驗收證據 | 獨立、依 Run 區分的 Artifact。 |
 
