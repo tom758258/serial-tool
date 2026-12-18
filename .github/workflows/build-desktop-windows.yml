@@ -86,6 +86,11 @@ jobs:
         run: |
           $reports = @(Get-ChildItem -Path 'reports/release-acceptance' -Recurse -Filter 'report.json' -File)
           if ($reports.Count -ne 1) { throw "Expected exactly one acceptance report." }
+          $summary = Join-Path $reports[0].Directory.FullName 'summary.md'
+          if (-not (Test-Path -LiteralPath $summary -PathType Leaf) -or
+              [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $summary -Raw))) {
+            throw "Expected a non-empty acceptance summary.md next to report.json."
+          }
           $report = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
           $commit = (git rev-parse HEAD).Trim()
           if ($LASTEXITCODE -ne 0 -or $commit -cne '${{ github.sha }}') { throw "Checkout HEAD mismatch." }
@@ -97,6 +102,12 @@ jobs:
               $report.ok -ne $true -or $report.source_commit -cne $commit -or $report.platform -cne 'windows-x64' -or
               $report.project_version -cne $version -or $report.hardware_touched -ne $false -or
               $report.failed_step -or $report.failure) { throw "Invalid acceptance report identity or status." }
+          foreach ($tool in @('git', 'rustc', 'cargo', 'node', 'npm', 'python', 'powershell', 'markdown')) {
+            $toolVersion = $report.tool_versions.$tool
+            if ($toolVersion -isnot [string] -or [string]::IsNullOrWhiteSpace($toolVersion)) {
+              throw "Missing or invalid acceptance tool version: $tool"
+            }
+          }
           $requiredSteps = @(
             'git-source', 'required-tools', 'versions', 'required-files',
             'frontend-dependencies', 'test-frontend', 'typecheck-frontend', 'test-help', 'check-help',
@@ -107,6 +118,12 @@ jobs:
           $passed = @($report.steps | Where-Object { $_.result -ceq 'PASS' -and -not $_.error } | ForEach-Object { $_.name })
           if (@($report.steps).Count -ne $requiredSteps.Count -or ($passed -join ',') -cne ($requiredSteps -join ',')) {
             throw "Incomplete acceptance steps."
+          }
+          foreach ($step in $report.steps) {
+            $duration = $step.duration_ms
+            if (($duration -isnot [long] -and $duration -isnot [int]) -or $duration -lt 0) {
+              throw "Missing or invalid acceptance duration: $($step.name)"
+            }
           }
           $runId = $reports[0].Directory.Name
           $candidatePath = "release/serial-tool-$version-windows-x64-$($commit.Substring(0, 8))-$runId"
@@ -132,16 +149,6 @@ jobs:
           retention-days: 30
           compression-level: 0
 
-      - name: Upload accepted release candidate
-        if: inputs.build_mode == 'release-acceptance'
-        uses: actions/upload-artifact@v4
-        with:
-          name: serial-tool-release-acceptance-${{ steps.acceptance.outputs.short_sha }}
-          path: ${{ steps.acceptance.outputs.candidate_dir }}/
-          if-no-files-found: error
-          retention-days: 30
-          compression-level: 0
-
       - name: Upload release acceptance evidence
         if: ${{ always() && inputs.build_mode == 'release-acceptance' }}
         uses: actions/upload-artifact@v4
@@ -152,3 +159,13 @@ jobs:
             reports/release-acceptance/*/summary.md
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Upload accepted release candidate
+        if: inputs.build_mode == 'release-acceptance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-tool-release-acceptance-${{ steps.acceptance.outputs.short_sha }}
+          path: ${{ steps.acceptance.outputs.candidate_dir }}/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
