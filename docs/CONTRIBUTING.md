@@ -33,7 +33,7 @@ See the [Desktop README](desktop/README.md) for additional frontend and Tauri co
 
 - Core owns reusable communication and execution behavior; adapters must not create separate transport engines.
 - One connected session has one I/O owner. Continuous RX and StepRunner must not compete for a read.
-- Keep orchestration in the orchestrator project. Serial Tool does not provide TCP server mode, device-specific protocol decoding, automatic reconnect, or persistent run history.
+- Keep orchestration in the orchestrator project. Serial Tool does not provide a device-transport TCP server mode (the Worker's local HTTP control plane is separate), device-specific protocol decoding, automatic reconnect, or persistent run history.
 
 See [Monorepo Layout](architecture/monorepo-layout.md) and [AGENTS.md](../AGENTS.md) for durable repository boundaries.
 
@@ -73,6 +73,8 @@ Read the applicable [contracts](contracts/) before changing CLI, Worker or Seque
 - [Serial Sequence Contract](contracts/serial-sequence-contract.md)
 - [Serial Orchestrator Workflow Contract](contracts/serial-orchestrator-workflows.md)
 
+The shared Common contracts are in the same [contracts directory](contracts/).
+
 Preserve canonical machine fields, structured output, validation, lifecycle, error and result semantics, and shared Common compatibility. Obtain explicit approval for changes to public CLI/Worker behavior, shared contracts, component ownership, persistence or distribution strategy as required by [AGENTS.md](../AGENTS.md). Do not bump a schema merely to record an internal implementation change.
 
 ## Desktop and Localization
@@ -91,10 +93,13 @@ Keep Tauri commands thin and Core authoritative. Follow the existing English and
 | USER_GUIDE files | Operator tasks, controls, limits and troubleshooting. |
 | CONTRIBUTING.md | Human contribution workflow and links to maintained rules. |
 | AGENTS.md, testing guidelines and contracts | Durable development boundaries, validation expectations and authoritative machine semantics. |
+| [Architecture](architecture/monorepo-layout.md) | Repository layout, workspaces and documentation ownership. |
+| [Offline Help maintenance](help/README.md) | Help sources, generation, synchronization and link policy. |
+| [Changelog](../CHANGELOG.md) | Released-version changes and known limitations. |
 
 Keep existing English and Traditional Chinese document pairs semantically aligned. Prefer concise introductions, tables for controls and settings, lists for limits, and numbered steps for workflows. Preserve technical details, command examples and links.
 
-Follow [Offline Help maintenance](help/README.md) when changing CLI or Desktop USER_GUIDE files. Regenerate the corresponding HTML using the maintained generator in the same change; never edit generated Help directly.
+Follow [Offline Help maintenance](help/README.md) when changing any CLI or Desktop `USER_GUIDE`, `docs/help/template.html`, or `docs/help/help.css`. Regenerate and check the Help bundles using the maintained generator in the same change; never edit generated Help directly.
 
 ~~~powershell
 python scripts/generate_help.py

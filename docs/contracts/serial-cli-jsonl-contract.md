@@ -27,7 +27,9 @@ preserves printable Unicode, and escapes terminal control characters rather
 than sending them to the terminal. `both` presents hex and text together.
 
 Runtime result objects include `event`, `schema_version`, UTC ISO 8601
-`timestamp_utc`, and `ok: true`. `send`, `receive`, and `query` also include
+`timestamp_utc`, and `ok: true`; the static `tool_manifest` object is
+excluded and carries neither `timestamp_utc` nor `ok`. `send`, `receive`,
+and `query` also include
 `command`. Existing Serial outputs keep their original `port` field and
 key set; TCP outputs additionally have `transport: "tcp"` and `tcp_settings`
 with `host`, `port`,
@@ -67,9 +69,12 @@ The Worker machine contract remains unchanged.
 
 For applicable one-shot and persistent commands, `--transport serial|tcp`
 defaults to `serial`. Serial requires `--port` and `--baud` for one-shot
-Live operations (or `--baud` for permitted Simulation), and retains the line
-setting defaults. TCP Live requires `--host` and `--tcp-port` (1..65535),
-with `--connect-timeout-ms` default 3000 and `--io-timeout-ms` default 1000.
+Live `send`, `receive`, and `query` operations and for persistent commands
+(or `--baud` for permitted Simulation), and retains the line setting
+defaults. `sequence run` does not accept `--baud`: its UART line settings,
+including baud rate, come from the Sequence file. TCP Live requires
+`--host` and `--tcp-port` (1..65535), with `--connect-timeout-ms` default
+3000 and `--io-timeout-ms` default 1000.
 TCP forbids UART-only arguments; Serial forbids TCP-only arguments. TCP
 Simulation requires only the supported profile, with no Host/Port, no Socket
 and no DNS. The `periodic-rx-v1` profile remains exclusive to Streaming
@@ -84,7 +89,10 @@ CLI argument/validation errors exit 2; runtime connect and I/O errors exit 3.
   `tool_version`, and `worker_protocol` containing
   `compatibility_policy: "v3-only"` and `schema_versions: [3]`,
   `execution: {"model":"multi_job","context_binding":"startup"}`,
-  and `features: {"common.async_jobs":{"contract_version":1}}`.
+  and `features: {"common.async_jobs":{"contract_version":1},"common.streaming":{"contract_version":1,"lifecycles":["run_bound"]}}`.
+  The Manifest always declares `common.streaming`; whether a Worker runtime
+  adopts it depends on `--streaming` (without it, the runtime adopts only
+  `common.async_jobs`).
   `commands` contains exactly `send`, `send-file`, `receive`, `query`, and
   `run-sequence`, each with `kind: "async_job"`. Manifest schema remains 2.
   This command performs no port discovery, HTTP bind, or device I/O. The Worker surface is

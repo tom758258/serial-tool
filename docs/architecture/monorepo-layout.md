@@ -31,7 +31,8 @@ Serial Tool is a Rust Core + CLI/Worker + Tauri 2 Desktop repository. This docum
 |   |-- cli/                       # CLI/Worker README and operator guide
 |   |-- desktop/                   # Desktop README and operator guide
 |   |-- contracts/                # Common and Serial machine contracts
-|   |-- help/                     # Offline Help sources
+|   |-- help/                     # Offline Help maintenance/template
+|   |-- CONTRIBUTING.md           # Contribution workflow
 |   `-- testing-guidelines.md    # Focused validation rules
 |-- scripts/                       # Windows build, release acceptance, Help generator
 `-- .github/workflows/            # Rust/Desktop CI and Windows build
@@ -54,9 +55,12 @@ One session has one Core I/O owner: continuous RX monitoring and the Sequence St
 - `docs/contracts/`: canonical Common and Serial machine-facing contracts. Keep JSON keys, protocol versions and public semantics defined here, not independently in translated guides.
 - `AGENTS.md`: repository development and validation policy.
 - `docs/testing-guidelines.md`: test scope, review standards, and CI/release validation boundaries.
+- `docs/CONTRIBUTING.md`: human contribution workflow.
+- `CHANGELOG.md`: released-version changes and known limitations.
+- `docs/help/README.md`: offline Help maintenance, generation and link policy.
 - `LICENSE` and `THIRD_PARTY_NOTICES.txt`: project MIT license and third-party notices; `licenses/MPL-2.0.txt` contains the serialport license text. Actual code and contracts take precedence over explanatory documentation.
 
-English is the primary maintenance language for public guides; Traditional Chinese documents remain semantically aligned. The architecture and contracts can remain English-only. Serial Tool has no separate WebUI or supported-device model registry, so neither `docs/webui/` nor `supported-models.md` is appropriate.
+English is the primary maintenance language for public guides; Traditional Chinese documents remain semantically aligned. The following are intentionally English-only: `AGENTS.md`, `CHANGELOG.md`, `docs/CONTRIBUTING.md`, `docs/testing-guidelines.md`, `docs/help/README.md`, `docs/architecture/`, and `docs/contracts/`. Serial Tool has no separate WebUI or supported-device model registry, so neither `docs/webui/` nor `supported-models.md` is appropriate.
 
 ## Documentation publication boundary
 

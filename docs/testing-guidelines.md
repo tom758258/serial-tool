@@ -20,7 +20,7 @@ Serial Tool tests protect public contracts, core communication behavior, safety 
 
 ## Documentation and frontend checks
 
-Check that important links exist, commands and paths are current, and published schema names and versions remain correct. Test runtime behavior in runtime tests, not by matching source-text fragments. For translation, protect semantic key coverage rather than exact UI prose. When Offline Help sources or templates change, run the existing Help generator tests and synchronization check.
+Check that important links exist, commands and paths are current, and published schema names and versions remain correct. Test runtime behavior in runtime tests, not by matching source-text fragments. For translation, protect semantic key coverage rather than exact UI prose. When any `USER_GUIDE`, `docs/help/template.html`, or `docs/help/help.css` changes, regenerate the Help bundles and run the existing Help generator tests and synchronization check.
 
 ## Validation responsibility
 

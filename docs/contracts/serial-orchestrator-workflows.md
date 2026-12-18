@@ -18,6 +18,12 @@ events while allowing only `send` and `send-file` Async Jobs. There is no
 The ordinary mode retains the five existing commands. Apply the Common loopback URL
 validation and same-origin rules before contacting any control endpoint.
 
+A consumer can map Foreground actions to the ordinary Worker commands
+`send`, `send-file`, `receive`, and `query`, and Background streaming to a
+`--streaming` Worker, which emits continuous `rx` events and accepts `send`
+and `send-file` for TX. The `run-sequence` flow below demonstrates a Worker
+capability; a consumer need not expose it.
+
 1. Read and validate the UART Sequence. Use its baud rate, data bits,
    parity, stop bits, flow control, and timeout as the Worker startup line
    settings. Do not add orchestration defaults.
@@ -110,8 +116,9 @@ Stop and correlate events as required by Common v3, including ended,
 summary, stdout EOF and actual process exit. RX event chunks are raw
 observations, not protocol frames or a query response API. Any Workflow
 TX/RX FIFO, Background capture and Foreground-to-Background routing belong
-to Orchestrator, not Serial Tool. No Orchestrator integration is implemented
-by this contract update.
+to Orchestrator, not Serial Tool. A consumer integrates against this Worker
+surface through its own adapter; this contract does not define that adapter
+or any consumer-side workflow behavior.
 
 ## TCP client Worker startup
 

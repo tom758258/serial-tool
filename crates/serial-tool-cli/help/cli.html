@@ -85,7 +85,7 @@
 </tr>
 </tbody>
 </table>
-<p>Do not mix UART-only and TCP-only options. TCP does not frame messages or reconnect automatically.</p>
+<p>Do not mix UART-only and TCP-only options. The UART timeout (<code>--timeout-ms</code>) may be <code>0</code>, with the resulting behavior left to the driver; TCP connect and I/O timeouts must be positive. TCP does not frame messages or reconnect automatically.</p>
 <h2 id="3-send-receive-query-and-dry-run">3. Send, receive, query and dry-run</h2>
 <pre><code class="language-sh">serial-tool send --port COM4 --baud 115200 --hex &quot;00 55 AA FF 0D 0A&quot;
 serial-tool send --port COM4 --baud 115200 --file payload.bin
@@ -97,6 +97,7 @@ serial-tool send --port COM4 --baud 115200 --hex &quot;AA 55&quot; --dry-run --j
 <li><strong>Inputs:</strong> <code>send</code> accepts exactly one of <code>--text</code>, <code>--hex</code>, <code>--file</code>; <code>query</code> accepts one Text/Hex payload and one Text/Hex delimiter, but not a file.</li>
 <li><strong>Text and hex:</strong> Text sends exact UTF-8 without an automatic CR/LF. Hex supports explicit non-text bytes.</li>
 <li><strong>Raw file:</strong> Raw file transmission does not transform its contents.</li>
+<li><strong>Machine-output file echo:</strong> With <code>send --file</code> and machine output (<code>--json</code> or <code>--format json|jsonl</code>), <code>tx_hex</code> contains the entire file as hex (two characters per byte). Avoid large or sensitive files in this form, or use Worker <code>send-file</code>, which does not echo the payload.</li>
 <li><strong>Dry-run:</strong> Dry-run validates without opening physical or TCP resources.</li>
 </ul>
 <p>For <code>receive</code>, <code>query</code>, and <code>sequence run</code>, <code>--rx-display hex|text|both</code> affects only human-readable presentation; JSON/JSONL retains canonical raw-byte fields. See the CLI machine contract for format and exit-code details.</p>
@@ -107,7 +108,7 @@ serial-tool terminal --mode simulate --baud 115200 --simulation-profile-id loopb
 </code></pre>
 <ul>
 <li><strong>Connection:</strong> Terminal keeps one connection and continuously receives while accepting typed TX.</li>
-<li><strong>Input and display:</strong> Enter submits an input line; <code>--tx-format text|hex</code>, <code>--line-ending none|lf|crlf</code>, <code>--rx-display</code> and <code>--tx-display</code> control interaction and display.</li>
+<li><strong>Input and display:</strong> Enter submits an input line; <code>--tx-format text|hex</code> and <code>--line-ending none|lf|crlf</code> control input, while <code>--rx-display hex|text|both|stream|hex-stream</code> (default <code>hex</code>) and <code>--tx-display hex|off</code> (default <code>hex</code>) control display.</li>
 <li><strong>Exit:</strong> Exit with Ctrl+C or EOF.</li>
 </ul>
 <p>For an RX-only display redirected to a file:</p>
@@ -143,22 +144,23 @@ serial-tool auto-tx --mode simulate --baud 115200 --simulation-profile-id loopba
 serial-tool sequence run --file sequence.json --mode live --port COM4
 serial-tool sequence run --file sequence.json --mode simulate --simulation-profile-id loopback-v1 --json
 </code></pre>
-<p>A TCP Sequence uses <code>"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}</code> and is run with <code>--transport tcp --host HOST --tcp-port PORT</code>. Neither format stores the device resource or execution mode. Validation does not open a connection. See the Sequence Contract.</p>
+<p>A TCP Sequence uses <code>"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}</code> and is run with <code>--transport tcp --host HOST --tcp-port PORT</code>. Its <code>--connect-timeout-ms</code> CLI option defaults to 3000 ms and must be positive (simulate mode also accepts it and requires a positive value, even though no connection is opened); it is distinct from the file's <code>io_timeout_ms</code>, and serial Sequence runs forbid <code>--connect-timeout-ms</code>. Neither format stores the device resource or execution mode. Validation does not open a connection. See the Sequence Contract.</p>
 <ul>
-<li><strong>Path and order:</strong> A send_file step references an absolute local path on the executing machine. Multiple file steps may be interleaved with Wait, Read and Repeat.</li>
-<li><strong>Execution and validation:</strong> At execution time each file is read and transmitted as unmodified raw bytes in 4096-byte chunks; validation checks path syntax but does not open the file.</li>
+<li><strong>Path and order:</strong> A send_file step references an absolute local-disk path on the executing machine (on Windows, UNC/network-share paths are not accepted). Multiple file steps may be interleaved with Wait, Read and Repeat.</li>
+<li><strong>Execution and validation:</strong> At execution time each file is read and transmitted as unmodified raw bytes in chunks of up to 4096 bytes each; validation checks path syntax but does not open the file.</li>
 <li><strong>Results:</strong> Results contain the file name, initial file size and confirmed written byte count, not the full file bytes or a TX Transcript entry.</li>
-<li><strong>Worker:</strong> Ordinary Worker run-sequence resolves the path on the Worker host, without uploading the file.</li>
+<li><strong>Worker:</strong> Ordinary Worker run-sequence resolves the absolute local-disk path (on Windows, UNC/network-share paths are not accepted) on the Worker host, without uploading the file.</li>
 </ul>
 <h2 id="7-worker-and-streaming">7. Worker and streaming</h2>
 <p>For a persistent machine-controlled process:</p>
-<pre><code class="language-sh">serial-tool worker --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --control-port 0
+<pre><code class="language-sh">serial-tool worker --mode live --port COM4 --baud 115200 --control-port 0
+serial-tool worker --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --control-port 0
 serial-tool worker --transport tcp --mode simulate --simulation-profile-id loopback-v1 --control-port 0
 </code></pre>
 <p>The Worker exposes localhost-only HTTP control and JSONL events. Ordinary Workers accept <code>send</code>, <code>send-file</code>, <code>receive</code>, <code>query</code>, and <code>run-sequence</code> (one active job). To receive autonomous simulation bytes, explicitly enable streaming:</p>
 <pre><code class="language-sh">serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodic-rx-v1 --streaming --control-port 0
 </code></pre>
-<p><code>periodic-rx-v1</code> is <strong>only for Streaming Simulation Workers</strong> and does not echo TX. Streaming Workers accept only <code>send</code> and <code>send-file</code>; RX events carry raw bytes, not guaranteed packet boundaries. HTTP acceptance is not job completion; Worker Stop acceptance is not process exit. See the Worker Contract.</p>
+<p><code>periodic-rx-v1</code> is <strong>only for Streaming Simulation Workers</strong> and does not echo TX. Streaming Workers accept only <code>send</code> and <code>send-file</code>; RX events carry raw bytes, not guaranteed packet boundaries. HTTP acceptance is not job completion; Worker Stop acceptance is not process exit. <code>/stop</code> does not interrupt an ordinary job already in progress (except that <code>send-file</code> stops cooperatively between chunks), so with a long timeout, shutdown waits for the active job to finish. See the Worker Contract.</p>
 <h3 id="ordinary-worker-rx-completion">Ordinary Worker RX completion</h3>
 <p><code>receive_mode</code> is optional. <code>query</code> sends TX before RX and does not support <code>single</code>.</p>
 <p>These are Worker capabilities for Orchestrator, not additional standalone CLI, Desktop, or Sequence modes.</p>
@@ -194,15 +196,18 @@ serial-tool worker --transport tcp --mode simulate --simulation-profile-id loopb
 <td><code>idle</code></td>
 <td>Supported</td>
 <td>Supported</td>
-<td><code>idle_gap_ms</code>; first byte uses transport Read Timeout, then a quiet gap completes RX. Reaching the byte cap before the quiet gap fails with ReadLimitExceeded.</td>
+<td><code>idle_gap_ms</code>; with no buffered bytes, the first byte uses the transport Read Timeout, then a quiet gap completes RX. Reaching the byte cap before the quiet gap fails with ReadLimitExceeded.</td>
 </tr>
 </tbody>
 </table>
 <ul>
 <li><strong>Receive limit:</strong> For non-fixed modes, <code>max_bytes</code> is a limit, not a required length (default 1024).</li>
 <li><strong>Success:</strong> Receive/Query results use <code>rx_hex</code> and <code>rx_bytes</code>.</li>
-<li><strong>Failure:</strong> Read Timeout and ReadLimitExceeded fail the job. Confirmed ordinary Receive/Query Read Timeout adds <code>error.details.reason: "read_timeout"</code>; partial RX, when supplied by Core, uses <code>partial_hex</code> and <code>partial_bytes</code>. Legacy <code>single</code> Receive timeout has no partial bytes.</li>
-<li><strong>Multi-read failure:</strong> On confirmed Read Timeout or ReadLimitExceeded in a multi-read mode, only already-reported Session partial RX is consumed. Unreported trailing Session bytes and unread OS/device RX are retained, so later operations may receive delayed bytes.</li>
+<li><strong>Failure:</strong> Read Timeout and ReadLimitExceeded fail the job.</li>
+<li><strong>Read-timeout details:</strong> A confirmed ordinary Receive/Query Read Timeout adds <code>error.details.reason: "read_timeout"</code>.</li>
+<li><strong>Partial RX:</strong> Partial RX, when supplied by Core, uses <code>partial_hex</code> and <code>partial_bytes</code>. On a legacy <code>single</code> Receive timeout, the partial fields are present and empty (<code>partial_hex: ""</code>, <code>partial_bytes: 0</code>).</li>
+<li><strong>Multi-read failure:</strong> On a confirmed Read Timeout or ReadLimitExceeded in a multi-read mode, only already-reported Session partial RX is consumed.</li>
+<li><strong>Retained bytes:</strong> Unreported trailing Session bytes and unread OS/device RX are retained, so later operations may receive delayed bytes.</li>
 <li><strong>Text fields:</strong> Optional UTF-8 <code>rx_text</code> and <code>partial_rx_text</code> are derived by Orchestrator, not returned directly by Serial Worker.</li>
 </ul>
 <p>See the Serial Worker Contract for exact JSON arguments and outcomes.</p>

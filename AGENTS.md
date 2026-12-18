@@ -104,7 +104,7 @@ cargo build --workspace --locked
 Desktop baseline checks:
 
 ```text
-cd apps/desktop && npm ci && npm run typecheck && npm run build
+cd apps/desktop && npm ci && npm test && npm run typecheck && npm run build
 cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml

@@ -31,7 +31,7 @@ Core supports a shared `Transport` boundary without performing CLI parsing, Work
 
 | Profile | Behavior | Availability |
 | --- | --- | --- |
-| `loopback-v1` | Echoes transmitted raw bytes to RX without opening physical COM resources or TCP sockets. | Supported simulation modes. |
+| `loopback-v1` | Echoes transmitted raw bytes to RX without opening physical COM resources or TCP sockets. | Terminal, Auto TX, Sequence run, and ordinary and Streaming Workers. |
 | `periodic-rx-v1` | Autonomously produces an incrementing four-byte big-endian counter at approximately 100 ms intervals, with no TX echo. | **Streaming Simulation Workers only**; not Desktop, interactive CLI, or ordinary Worker. |
 
 ## Sequence v1
@@ -40,7 +40,7 @@ Core supports a shared `Transport` boundary without performing CLI parsing, Work
 - **File format:** The canonical JSON shape is `sequence_version: 1` with `transport: {type, settings}`; the old root `serial` member is not supported.
 - **Execution:** UART and TCP share execution, but their settings must match the selected connection.
 - **Excluded settings:** Sequence files do not store COM port, TCP host/port, execution mode, or TCP connect timeout.
-- **Raw file step:** A `send_file` step reads an absolute local path on the executing machine when it runs and writes raw bytes in 4096-byte chunks; the file payload is not recorded in the Sequence Transcript.
+- **Raw file step:** A `send_file` step reads an absolute local-disk path on the executing machine (on Windows, UNC/network-share paths are not accepted) when it runs and writes raw bytes in chunks of up to 4096 bytes each; the file payload is not recorded in the Sequence Transcript.
 - **Reference:** For exact fields, errors and execution rules see the [Serial Sequence Contract](../contracts/serial-sequence-contract.md).
 
 ## Development and validation

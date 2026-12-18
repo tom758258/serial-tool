@@ -66,7 +66,8 @@ Extension. It is available for Live and for both supported Simulation
 profiles. Only `worker --mode simulate --streaming --simulation-profile-id periodic-rx-v1`
 enables autonomous RX simulation: beginning after runtime startup, it generates
 one 4-byte big-endian counter value every approximately 100 ms, starting at
-`00000001` and incrementing for subsequent samples. It does not require TX.
+`00000001` and incrementing for subsequent samples, wrapping as an unsigned
+32-bit counter. It does not require TX.
 Writes through `send` and `send-file` succeed normally but are not echoed into
 RX. A delayed poll produces at most one sample without a catch-up burst; the
 interval is not a precision-timing guarantee. `periodic-rx-v1` is invalid
@@ -263,7 +264,8 @@ the `SerialSession` internal RX buffer. Unreported trailing Session bytes and
 unread OS/device RX are retained. Delayed bytes from a prior operation may
 therefore appear in a later Receive/Query. This does not change the Core
 `read_until` / Sequence retry behavior. Legacy single-read Receive timeout
-has no partial bytes. ReadLimitExceeded always fails the Job.
+still reports the partial fields with empty values: `partial_hex: ""` and
+`partial_bytes: 0`. ReadLimitExceeded always fails the Job.
 For `run-sequence`, the same runner thread executes the existing Core
 `StepRunner` on the persistent session. Its success result uses the same
 `step_results` and logical `transcript` machine representation as one-shot
@@ -290,9 +292,10 @@ Submit a Worker-local path through the existing `POST /command` envelope:
 }
 ```
 
-`arguments` accepts only `path`, a nonempty, non-whitespace string containing
-an absolute local file path. Relative paths, wrong types, embedded NULs, and
-unknown fields return HTTP `400` without creating a job. On Windows, drive
+`arguments` accepts only `path`, a string that is not empty or
+whitespace-only and contains an absolute local file path. Relative paths,
+wrong types, embedded NULs, and unknown fields return HTTP `400` without
+creating a job. On Windows, drive
 paths (including verbatim drive paths) are accepted; UNC shares and device
 namespace paths are rejected. The file must exist on the Worker host and be
 accessible under the Worker's operating-system permissions. There is no

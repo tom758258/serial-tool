@@ -1,8 +1,9 @@
 # Serial Sequence Contract
 
 Serial Sequence files use JSON with exact integer `sequence_version: 1`. This
-persistent file version is independent of the Common CLI and Worker runtime
-`schema_version: 2`. No version fallback or negotiation is supported.
+persistent file version is independent of the Manifest and one-shot CLI
+`schema_version: 2` and of the Worker runtime `schema_version: 3`. No version
+fallback or negotiation is supported.
 
 ## File shape
 
@@ -81,9 +82,10 @@ entire tree, including nested repeat steps.
 | `repeat` | `count` integer, `steps` array | Execute child steps in order a fixed positive number of times. |
 
 `max_bytes` must be in `1..=1048576`, the Core `MAX_READ_BYTES` limit.
-Send payloads and read delimiters must be nonempty. A `send_file` path must be a
-nonempty, non-whitespace absolute path without NUL. On Windows only local disk
-and verbatim disk paths are permitted; UNC and device namespace paths are not.
+Send payloads and read delimiters must be nonempty. A `send_file` path must
+not be empty or whitespace-only and must be an absolute path without NUL.
+On Windows only local disk and verbatim disk paths are permitted; UNC and
+device namespace paths are not.
 Validate, Save and Load check path syntax but do not open the file or a device.
 The file must exist and be a readable, nonempty regular file on the machine
 executing the Sequence (for Worker, the Worker host). No upload, relative-path
