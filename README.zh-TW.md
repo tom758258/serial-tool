@@ -2,7 +2,7 @@
 
 # Serial Tool
 
-Serial Tool 是以 Windows 為優先、使用 Rust 開發的通用 UART／COM 與 TCP **Client** 原始位元組通訊工具。專案包含共用 Core、工程用途 CLI／Worker，以及 Tauri 2 Desktop；Core 在可行範圍內保持跨平台。
+Serial Tool 是以 Windows 為優先、使用 Rust 開發的通用 UART／COM 與 TCP **Client** 原始位元組通訊工具。專案包含共用 Core、工程用途 CLI／Worker，以及 Tauri 2 Desktop；Core 在可行範圍內保持跨平台。Linux 原始碼副本是開發與 CI 環境，不是封裝產品目標。
 
 Serial Tool 的定位是通訊與執行工具，**不是**特定儀器控制器、工作流程調度器、設備協定解碼器或測試紀錄資料庫。
 
@@ -11,14 +11,14 @@ Serial Tool 的定位是通訊與執行工具，**不是**特定儀器控制器�
 - 連接 COM 埠或 Raw TCP 端點，準確傳送與接收原始位元組。
 - 傳送 UTF-8 文字、Hex 位元組或未經轉換的原始檔案，並持續接收 RX。
 - 在支援的實機／模擬連線上使用互動式終端機及週期性自動傳送（Auto TX）。
-- 建立、驗證、載入、儲存及執行 Sequence v1：傳送文字、傳送位元組、傳送原始檔案、等待、讀取、讀取直到、重複。
-- 使用事件或連續 RX 模式檢視傳輸資料；匯出 Hex 終端機紀錄、原始位元組或上次序列結果 JSON。
+- 建立、驗證、載入、儲存及執行 Sequence v1：傳送文字、傳送位元組、傳送原始檔案、等待、讀取、讀取直到、重複 (Desktop)。
+- 使用事件或連續 RX 模式檢視傳輸資料；匯出可取得的原始位元組或 Hex 終端機紀錄，以及上次序列結果 JSON (Desktop)。
 - 以 `loopback-v1` 進行免硬體模擬；`periodic-rx-v1` **僅**支援 Streaming Simulation Worker。
 - 透過 Common Worker Protocol v3 提供機器可讀的本機 Worker；CLI／Manifest 的機器輸出使用另一套既有 Schema。
-- 普通 Worker Receive／Query 提供 Delimiter、Fixed Length、Idle Gap 接收完成模式供 Orchestrator 使用；獨立 CLI、Desktop 與 Sequence 指令不受影響。詳見 [Serial Worker Contract](docs/contracts/serial-worker-contract.md)。
+- 普通 Worker Receive 提供 `single`（預設）、Delimiter、Fixed Length、Idle Gap 接收完成模式；Query 提供 Delimiter、Fixed Length、Idle Gap 完成模式，供 Orchestrator 使用；獨立 CLI、Desktop 與 Sequence 指令不受影響。詳見 [Serial Worker Contract](docs/contracts/serial-worker-contract.md)。
 - Desktop 提供 English／繁體中文，以及系統／淺色／深色外觀切換。
 
-TCP 僅是**原始位元組串流 Client**，不包含 TCP Server、自動重連、封包切分或特定設備協定。
+TCP 設備傳輸僅是**原始位元組串流 Client**，不包含設備傳輸 TCP Server、自動重連、封包切分或特定設備協定。Worker 的本機 HTTP Control Plane 與設備傳輸分開。
 
 ## 元件分工
 
@@ -52,7 +52,7 @@ scripts/                   # Windows Build、Release Acceptance 與 Help 產生�
 | Clap、Serde／serde_json | CLI 參數及機器可讀資料 |
 | Tauri 2 | 直接使用 Core 的 Windows Desktop 外殼 |
 | React、TypeScript、Vite | Desktop 介面及前端建置 |
-| Microsoft Edge WebView2 Runtime | Windows 系統提供的 Runtime；Serial Tool 不隨附 |
+| Microsoft Edge WebView2 Runtime | 須已安裝於 Windows 系統；不隨附，也不自動安裝 |
 
 確切相依版本以 Cargo 與 npm 的 Manifest／Lockfile 為準。
 
@@ -65,8 +65,8 @@ scripts/                   # Windows Build、Release Acceptance 與 Help 產生�
 1. 解壓縮至資料夾。
 2. 執行 `Serial Tool.exe` 啟動 Desktop，或在同一資料夾開啟 PowerShell 並執行 `.\serial-tool.exe --help` 使用 CLI。
 
-- **套件：** 兩個免安裝 EXE 與授權資訊。
-- **Desktop 需求：** 系統提供的 Microsoft Edge WebView2 Runtime。
+- **套件：** ZIP 內 `serial-tool-<version>/` 資料夾含兩個免安裝 EXE 與授權資訊。
+- **Desktop 需求：** Microsoft Edge WebView2 Runtime 須已安裝於 Windows 系統；不隨附，也不自動安裝。
 - **Help：** 兩種介面均內建英文及繁體中文離線說明。
 
 ### 從原始碼建置
@@ -80,11 +80,11 @@ cargo run -p serial-tool-cli -- list-ports
 cargo run -p serial-tool-cli -- send --port COM4 --baud 115200 --hex "AA 55" --dry-run
 ```
 
-Dry-run 只驗證適用的操作，不開啟 COM 埠、TCP Socket 或進行 DNS 連線。實際操作前請確認目標設備，並移除 `--dry-run`。
+Dry-run 只驗證適用的操作，不開啟 COM 埠、TCP Socket 或進行 DNS 解析。實際操作前請確認目標設備，並移除 `--dry-run`。
 
 ### Desktop 開發
 
-需安裝 Node.js／npm 及 Tauri 2 平台相依環境。Windows 必須有系統提供的 Microsoft Edge WebView2 Runtime；程式不會自動安裝。
+需安裝 Rust（支援 edition 2024）、Node.js／npm 及 Tauri 2 平台相依環境。在 Windows 上，Microsoft Edge WebView2 Runtime 須已安裝於系統；不隨附，程式也不會自動安裝。
 
 ```sh
 cd apps/desktop
@@ -96,7 +96,7 @@ Desktop 支援 COM／TCP 實機連線及免硬體迴送模擬。操作設備前�
 
 ## 建置
 
-Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個獨立 Workspace，並有自己的 Lockfile。在 Repository 根目錄使用 PowerShell 執行 `.\scripts\build-all.ps1`，可產生不含安裝程式的 Windows CLI 與 Desktop EXE。各元件的開發命令請參考 [Core](docs/core/README.zh-TW.md)、[CLI](docs/cli/README.zh-TW.md) 與 [Desktop](docs/desktop/README.zh-TW.md)。
+Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個獨立 Workspace，並有自己的 Lockfile。在 Windows x64 主機的 PowerShell 中，於 Repository 根目錄執行 `.\scripts\build-all.ps1`，可產生不含安裝程式的 Windows CLI 與 Desktop EXE，並寫入 `dist/windows-x64/`。各元件的開發命令請參考 [Core](docs/core/README.zh-TW.md)、[CLI](docs/cli/README.zh-TW.md) 與 [Desktop](docs/desktop/README.zh-TW.md)。
 
 ## 測試與正式發布驗收
 
@@ -107,16 +107,20 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 | 入口 | 操作 |
 | --- | --- |
 | GitHub Actions | 於既有手動 **Build Windows CLI and Desktop** Workflow 選擇 **release-acceptance**；預設 **build** 維持原本單純建置流程。 |
-| 本機 PowerShell | 於乾淨且已提交的 HEAD 執行 `python -m pip install -r scripts/requirements-help.txt` 安裝鎖定版本的離線說明套件，再執行 `.\scripts\release-acceptance.ps1`。 |
+| 本機 PowerShell | 在 Windows x64 主機的 PowerShell 中，於乾淨且已提交的 HEAD 執行 `python -m pip install -r scripts/requirements-help.txt` 安裝鎖定版本的離線說明套件，再執行 `.\scripts\release-acceptance.ps1`。 |
 
-腳本檢查來源與鎖定版本後，執行一次 Core／CLI／Worker、Tauri、Desktop 前端、離線說明及封裝的無硬體檢查。測試通過後，由 `build-all.ps1` 建置兩個正式 EXE，各建置一次。驗收會比對 ZIP 內容，並執行解壓縮後的 CLI，驗證 Worker 模擬收發及正常結束。Workflow 上傳原始候選成品前，會核對報告與兩個成品的雜湊。
+**建置前檢查：** 腳本檢查來源與鎖定版本後，執行一次 Core／CLI／Worker、Tauri、Desktop 前端、離線說明及封裝的無硬體檢查。
+
+**建置：** 測試通過後，由 `build-all.ps1` 建置兩個正式 EXE，各建置一次並寫入 `dist/windows-x64/`，再由驗收封裝為發布 ZIP。
+
+**封裝後驗證：** 驗收會比對 ZIP 內容，並執行解壓縮後的 CLI，驗證 Worker 模擬收發及正常結束。Workflow 上傳原始候選成品前，會核對報告，以及發布 ZIP 與 `checksums.txt` 兩者的 SHA-256 雜湊。
 
 | 輸出 | 位置或內容 |
 | --- | --- |
 | 發布 ZIP | `serial-tool-<version>-windows-x64.zip` 位於 `release/` 下獨立且被 Git 忽略的候選目錄。ZIP 內的 `serial-tool-<version>/` 包含雙 EXE 及授權聲明。 |
 | SHA-256 Checksum | 與發布 ZIP 同目錄的 `checksums.txt`。 |
-| PASS／FAIL 報告 | `reports/release-acceptance/<run>/` 下的 `report.json` 與 `summary.md`，記錄工具版本、測試結果、階段耗時及已產生成品的雜湊。 |
-| Actions 候選 Artifact | `serial-tool-release-acceptance-<short-commit>.zip`，內含已驗收的 ZIP 與 Checksum。 |
+| PASS／FAIL 報告 | `reports/release-acceptance/<run>/` 下的 `report.json` 與 `summary.md`，記錄工具版本、測試結果、階段耗時，以及發布 ZIP 與 `checksums.txt` 的 SHA-256 雜湊（已產生時）。 |
+| Actions 候選 Artifact | 名稱為 `serial-tool-release-acceptance-<short-commit>`（GitHub 下載檔名為 `serial-tool-release-acceptance-<short-commit>.zip`），內含已驗收的 ZIP 與 Checksum。 |
 | Actions 驗收證據 | 獨立、依 Run 區分的 Artifact。 |
 
 此驗收不代表已驗證實體 COM、外部 TCP 設備或 GUI 操作，也不會建立 Tag／GitHub Release。
@@ -128,18 +132,18 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 - [CLI 使用指南](docs/cli/USER_GUIDE.zh-TW.md)
 - [Desktop 說明](docs/desktop/README.zh-TW.md)
 - [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)
-- [離線說明維護文件](docs/help/README.md)
+- [離線說明維護文件（英文）](docs/help/README.md)
 - [貢獻指南（英文）](docs/CONTRIBUTING.md)
-- [版本更新紀錄](CHANGELOG.md)
+- [版本更新紀錄（英文）](CHANGELOG.md)
 
 ### 工程文件
 
-- [Repository 架構](docs/architecture/monorepo-layout.md)
-- [CLI JSON／JSONL 合約](docs/contracts/serial-cli-jsonl-contract.md)
-- [Worker 合約](docs/contracts/serial-worker-contract.md)
-- [序列合約](docs/contracts/serial-sequence-contract.md)
-- [Orchestrator 整合合約](docs/contracts/serial-orchestrator-workflows.md)
-- [Contracts 目錄](docs/contracts/)，包含共用 Common 合約。
+- [Repository 架構（英文）](docs/architecture/monorepo-layout.md)
+- [CLI JSON／JSONL 合約（英文）](docs/contracts/serial-cli-jsonl-contract.md)
+- [Worker 合約（英文）](docs/contracts/serial-worker-contract.md)
+- [序列合約（英文）](docs/contracts/serial-sequence-contract.md)
+- [Orchestrator 整合合約（英文）](docs/contracts/serial-orchestrator-workflows.md)
+- [Contracts 目錄（英文）](docs/contracts/)，包含共用 Common 合約。
 
 機器可讀欄位、Worker 生命週期及 Sequence JSON 以正式合約為準，而非翻譯後的指南。CLI `--help` 用於指令參數說明；`serial-tool user-guide [--lang en|zh-TW]` 可透過預設瀏覽器開啟內建雙語 CLI 離線指南；Desktop 仍提供獨立的雙語離線說明視窗。
 

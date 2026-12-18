@@ -31,7 +31,7 @@ Core 提供共用 `Transport` 邊界，但不負責 CLI 參數解析、Worker HT
 
 | Profile | 行為 | 適用範圍 |
 | --- | --- | --- |
-| `loopback-v1` | 把送出的原始位元組迴送至 RX，不開啟實體 COM 埠或 TCP Socket。 | 支援的模擬模式。 |
+| `loopback-v1` | 把送出的原始位元組迴送至 RX，不開啟實體 COM 埠或 TCP Socket。 | Terminal、Auto TX、Sequence run，以及普通與 Streaming Worker。 |
 | `periodic-rx-v1` | 約每 100 ms 自主產生遞增四位元組 Big-endian 計數，不迴送 TX。 | **只供 Streaming Simulation Worker**，不適用 Desktop、互動式 CLI 或普通 Worker。 |
 
 ## Sequence v1
@@ -40,7 +40,7 @@ Core 提供共用 `Transport` 邊界，但不負責 CLI 參數解析、Worker HT
 - **檔案格式：** 正式 JSON 格式為 `sequence_version: 1` 加上 `transport: {type, settings}`；不支援舊的根欄位 `serial`。
 - **執行：** UART／TCP 共用執行邏輯，但設定必須與目前連線一致。
 - **不保存的設定：** Sequence 不保存 COM 埠、TCP Host／Port、執行模式或 TCP Connect Timeout。
-- **原始檔案步驟：** `send_file` 在執行時讀取執行主機上的本機絕對路徑，以每次 4096 Bytes 分塊傳送原始資料，不在 Sequence Transcript 記錄完整檔案內容。
+- **原始檔案步驟：** `send_file` 在執行時讀取執行主機上的本機磁碟絕對路徑（Windows 不接受 UNC／網路共用路徑），以每次至多 4096 bytes 分塊傳送原始資料，不在 Sequence Transcript 記錄完整檔案內容。
 - **參考文件：** 欄位、錯誤及執行規則以 [Serial Sequence Contract](../contracts/serial-sequence-contract.md) 為準。
 
 ## 開發與驗證

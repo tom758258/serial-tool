@@ -19,11 +19,11 @@ On Windows, install the system Microsoft Edge WebView2 Runtime. If it is missing
 
 The main areas are **Connection Setup**, **Terminal**, and **Sequence**. Choose COM or TCP and Live or Simulation before connecting. Desktop Simulation uses only `loopback-v1`; `periodic-rx-v1` is for Streaming Simulation Workers and is not a Desktop mode.
 
-## Language
+## Language and Appearance
 
 - **Language:** The top-right Language control switches between English and Traditional Chinese without reloading. The displayed name is the current language.
 - **Preference:** The selected language is remembered locally (`serial-tool.locale`); the first launch uses the WebView language preference, with English as fallback.
-- **Appearance:** Language and Appearance are independent. Appearance supports System, Light, and Dark modes.
+- **Appearance:** Language and Appearance are independent. Each click of the Appearance control cycles System → Light → Dark → System. The selected appearance is remembered locally (`serial-tool.theme`); with no saved preference, it starts as System.
 - **Unchanged data:** Switching language never changes device connectivity, terminal bytes, Sequence data, or exported file formats. Core/CLI/Worker diagnostics and machine-readable data are not translated.
 
 ## Offline Help
@@ -45,12 +45,12 @@ In Connection Setup, choose COM Port or TCP/IP using the transport tabs.
 - Host and Port are separate fields; do not enter an HTTP URL.
 - TCP is a raw byte-stream client: it does not provide HTTP, frames, auto-reconnect, or a guarantee that DNS plus all address attempts complete within a single Connect Timeout.
 
-- **Mode:** The Connection options gear controls one shared Live/Simulation mode for both transports.
-- **Simulation:** Simulation uses deterministic `loopback-v1`, with no COM access, DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled but retain their values. TCP timeouts must remain valid in Simulation.
+- **Mode:** The Connection options gear controls one shared Live/Simulation mode for both transports. Live is the default mode on launch.
+- **Simulation:** Simulation uses deterministic `loopback-v1`, with no COM access, DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled but retain their values. TCP timeouts must remain valid in Simulation. Transmitted bytes loop back and are received as RX; Simulation generates no periodic RX of its own.
 - **Form values:** The COM and TCP form values are separately retained when switching tabs, but neither is saved across app restarts.
 - **Validation:** Numeric connection settings are validated on Connect.
 
-- **Locked controls:** Transport, connection settings and execution mode are locked while connecting, connected, running or disconnecting.
+- **Locked controls:** Transport, connection settings and execution mode are locked while connecting, connected, running or disconnecting. Disconnect is available only while connected: while connecting or running a Sequence, wait for the operation to finish; while connected, disconnect first; while disconnecting, wait for it to complete; if already disconnected, switch directly.
 - **Connection options:** The gear remains available to view the options; it closes on a second click, outside click or Escape (which restores focus). Hiding options does not reset the mode.
 - **Status and RX:** The header shows COM Port or TCP/IP, mode, and the existing connection status. Incoming bytes are automatically received for either transport while connected.
 
@@ -124,7 +124,7 @@ Raw exports contain no direction labels, separators, line endings, event boundar
 
 - **Display independence:** Display Mode and Show TX only affect presentation and do not filter exports.
 - **Availability:** RX Raw is unavailable until at least one RX byte exists.
-- **History limits:** Clear View clears the current Terminal history, so cleared data is no longer available for any export. Entries evicted by the 5000-entry history limit are likewise unavailable.
+- **History limits:** Clear View clears the current Terminal history, so cleared data is no longer available for any export. Entries evicted by the 5000-entry history limit are likewise unavailable. Starting a new connection also clears the Terminal history, so export anything you still need before reconnecting; if the connection attempt fails, the previous history is restored.
 - **Capture and replay:** Export is a manual snapshot, not a continuous capture writer. TX + RX Raw is a flattened byte history and is not a protocol/session replay format; bytes that originally came from the device are transmitted as TX if that file is later sent with Send File (Raw).
 
 ## Sequence
@@ -152,7 +152,7 @@ Properties shows a short explanation for the selected step. Drafts may be tempor
 | Delete / Move Up / Move Down | Delete or reorder steps. |
 | Copy from Connection Setup | Available only when the editor transport matches the Connection Setup tab; copies only the applicable settings (six UART line parameters or TCP I/O Timeout). |
 
-Changing transport tabs or copying settings neither changes the connection nor automatically converts a loaded Sequence.
+Changing transport tabs or copying settings neither changes the connection nor automatically converts a loaded Sequence. While a Sequence is running, the editor is locked: its steps, settings, and New/Load/Save/Validate/Run controls cannot be changed until the run finishes.
 
 ### Transport settings and Run requirements
 
@@ -172,31 +172,31 @@ Sequence files use `transport: {type, settings}`, not the legacy root `serial`.
 
 | Item | Behavior |
 | --- | --- |
-| Last result | Held only in application memory, including completed steps, raw-byte transcript and failure partial bytes when available. |
-| Step Results and Transcript | Scrollable area below the visible status and controls. Each new run starts at the top; switching RX display does not reset the scroll position. |
+| Last result | Held only in application memory, including completed steps, raw-byte transcript and failure partial bytes when available. Starting a new Run clears the previous result. |
+| Step Results and Transcript | Scrollable area below the visible status and controls. Bytes received by Read and Read Until steps are recorded as RX entries in the Transcript. Each new run starts at the top; switching RX display does not reset the scroll position. |
 | Failed runs | Retain the failing step, error, completed results, transcript and partial bytes when available. |
-| Save Result | Exports the complete result as JSON with original byte arrays, regardless of RX display. Disabled until a result exists. |
+| Save Result | Exports the complete result as JSON with original byte arrays, regardless of RX display. Disabled until a result exists. It does not include a Send File step's file payload itself; that step records only the file name, initial size, and confirmed written byte count. |
 
 There is no saved run history or automatic result directory.
 
 ### Send File (Raw) in a Sequence
 
 1. Add one Send File (Raw) step for each local file.
-2. Use the file picker or enter an absolute path.
+2. Use the file picker or enter an absolute path on a local disk (on Windows, UNC/network-share paths are not accepted).
 3. Arrange the steps with Wait, Read, or Repeat as needed.
 
 - The executing machine must have access to each path. The file is read and sent as raw bytes when that step runs.
 - A missing, empty, or unreadable file fails the step.
-- Results show the file name, initial size, and confirmed written byte count; the file payload is not stored in the Sequence Transcript.
+- Results show the file name, initial size, and confirmed written byte count; the file payload itself is not stored in the Sequence Transcript or in Save Result.
 
 ## Troubleshooting and current limits
 
-- **Cannot switch transport or edit settings:** Disconnect first; connection/mode controls are locked during connection and execution.
+- **Cannot switch transport or edit settings:** Connection/mode controls are locked while connecting, connected, running or disconnecting, and Disconnect is available only while connected. While connecting or running a Sequence, wait for the operation to finish; while connected, disconnect first and wait for it to complete; while disconnecting, wait; if already disconnected, switch directly.
 - **Unexpected text:** Inspect Hex. Raw bytes, not the display decoder, are authoritative.
 - **No response after Text TX:** Confirm whether the device needs CR/LF; Text TX does not add either automatically.
 - **TCP does not connect:** Check Host/IP and device Port, not an HTTP URL. TCP is a raw client without automatic reconnect.
 - **Sequence Run is disabled:** Validate the JSON and match its transport and settings to the active session.
-- **Export unavailable:** Exports use current in-memory Terminal history. Clear View and the 5000-event cap discard data from the export snapshot.
+- **Export unavailable:** Exports use current in-memory Terminal history. Clear View, the 5000-event cap, and starting a new connection discard data from the export snapshot, so export before reconnecting if you need the old history; a failed connection attempt restores the previous history.
 - **Send File or Sequence disabled during Auto TX:** Stop Auto TX first.
 
 There is no persistent run-history database, continuous disk capture, or protocol framing in this version.

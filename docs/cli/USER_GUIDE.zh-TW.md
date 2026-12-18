@@ -47,7 +47,7 @@ serial-tool send --transport tcp --host 127.0.0.1 --tcp-port 5025 --hex "AA 55"
 | UART | 8 資料位元、無同位檢查、1 停止位元、無流量控制、1000 ms 逾時 |
 | TCP | 3000 ms 連線逾時、1000 ms 共用 I/O 逾時 |
 
-不可混用 UART／TCP 專用參數。TCP 不負責封包切分或自動重連。
+不可混用 UART／TCP 專用參數。UART 逾時（`--timeout-ms`）可為 `0`，其語意交由驅動決定；TCP Connect 與 I/O 逾時須為正。TCP 不負責封包切分或自動重連。
 
 ## 3. 傳送、接收、查詢與 Dry-run
 
@@ -62,6 +62,7 @@ serial-tool send --port COM4 --baud 115200 --hex "AA 55" --dry-run --json
 - **輸入：** `send` 的 `--text`、`--hex`、`--file` 必須擇一；`query` 需指定一種 Text／Hex Payload 與一種 Text／Hex Delimiter，不支援檔案。
 - **Text／Hex：** `--text` 原樣傳送 UTF-8，**不自動加 CR／LF**；使用 Hex 可指定非文字位元組。
 - **Raw File：** Raw File 不改變檔案內容。
+- **機器輸出的檔案回顯：** `send --file` 搭配機器輸出（`--json` 或 `--format json|jsonl`）時，`tx_hex` 會包含整份檔案的 Hex（每 byte 兩字元）；避免以此形式處理大檔或敏感檔，或改用不回顯 Payload 的 Worker `send-file`。
 - **Dry-run：** Dry-run 僅驗證，不開啟 COM 或 TCP。
 
 `receive`、`query`、`sequence run` 的 `--rx-display hex|text|both` 只影響人類可閱讀的呈現；JSON／JSONL 仍保持原始位元組機器欄位。輸出與 Exit Code 詳 CLI Machine Contract。
@@ -75,7 +76,7 @@ serial-tool terminal --mode simulate --baud 115200 --simulation-profile-id loopb
 ```
 
 - **連線：** Terminal 保留單一連線、持續接收 RX，也可由鍵盤輸入 TX。
-- **輸入與顯示：** 按 Enter 送出一行；透過 `--tx-format text|hex`、`--line-ending none|lf|crlf`、`--rx-display` 和 `--tx-display` 控制資料與畫面。
+- **輸入與顯示：** 按 Enter 送出一行；透過 `--tx-format text|hex`、`--line-ending none|lf|crlf` 控制輸入，透過 `--rx-display hex|text|both|stream|hex-stream`（預設 `hex`）和 `--tx-display hex|off`（預設 `hex`）控制畫面。
 - **離開：** Ctrl+C 或 EOF 可離開。
 
 若只希望把 RX 文字／Hex 呈現重新導向至檔案：
@@ -123,18 +124,19 @@ serial-tool sequence run --file sequence.json --mode live --port COM4
 serial-tool sequence run --file sequence.json --mode simulate --simulation-profile-id loopback-v1 --json
 ```
 
-TCP Sequence 改用 `"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}`，執行時指定 `--transport tcp --host HOST --tcp-port PORT`。Sequence 不儲存設備資源或執行模式；Validate 不會開啟連線。正式格式詳 Sequence Contract。
+TCP Sequence 改用 `"transport":{"type":"tcp","settings":{"io_timeout_ms":1000}}`，執行時指定 `--transport tcp --host HOST --tcp-port PORT`。其 CLI 選項 `--connect-timeout-ms` 預設 3000 ms 且須為正（Simulate 亦接受且須為正，即使不開啟連線），與檔案內的 `io_timeout_ms` 不同；Serial Sequence Run 禁用 `--connect-timeout-ms`。Sequence 不儲存設備資源或執行模式；Validate 不會開啟連線。正式格式詳 Sequence Contract。
 
-- **路徑與順序：** send_file 步驟使用執行主機上的本機絕對路徑，可與 Wait、Read、Repeat 等步驟交錯安排。
-- **執行與驗證：** 執行到該步驟時以 4096 位元組分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。
+- **路徑與順序：** send_file 步驟使用執行主機上的本機磁碟絕對路徑（Windows 不接受 UNC／網路共用路徑），可與 Wait、Read、Repeat 等步驟交錯安排。
+- **執行與驗證：** 執行到該步驟時以每次至多 4096 bytes 分塊傳送原始檔案資料；Validate 僅檢查路徑格式，不開啟檔案。
 - **結果：** 結果包含檔名、初始檔案大小及已確認寫入位元組數，不保存檔案完整內容或該步驟的 TX Transcript。
-- **Worker：** 普通 Worker 的 run-sequence 使用 Worker 主機可存取的路徑，不會上傳檔案。
+- **Worker：** 普通 Worker 的 run-sequence 使用 Worker 主機可存取的本機磁碟絕對路徑（Windows 不接受 UNC／網路共用路徑），不會上傳檔案。
 
 ## 7. Worker 與 Streaming
 
 若要讓其他程式透過持續運作的程序操作：
 
 ```sh
+serial-tool worker --mode live --port COM4 --baud 115200 --control-port 0
 serial-tool worker --mode simulate --baud 115200 --simulation-profile-id loopback-v1 --control-port 0
 serial-tool worker --transport tcp --mode simulate --simulation-profile-id loopback-v1 --control-port 0
 ```
@@ -145,7 +147,7 @@ Worker 提供僅本機可用的 HTTP 控制面及 JSONL Event。普通 Worker �
 serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodic-rx-v1 --streaming --control-port 0
 ```
 
-`periodic-rx-v1` **只供 Streaming Simulation Worker** 使用，不迴送 TX。Streaming Worker 只接受 `send`、`send-file`；RX Event 是原始位元組區段，不保證對應封包。HTTP 接受不代表 Job 完成；Worker Stop 接受也不代表程序已結束。詳 Worker Contract。
+`periodic-rx-v1` **只供 Streaming Simulation Worker** 使用，不迴送 TX。Streaming Worker 只接受 `send`、`send-file`；RX Event 是原始位元組區段，不保證對應封包。HTTP 接受不代表 Job 完成；Worker Stop 接受也不代表程序已結束。`/stop` 不中斷進行中的普通 Job（`send-file` 在分塊間合作停止除外），長逾時下 Shutdown 會等進行中的 Job 結束。詳 Worker Contract。
 
 ### 普通 Worker 的 RX 完成模式
 
@@ -158,12 +160,15 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodi
 | `single` | 預設 | 不支援 | 單次 Read。 |
 | `delimiter` | 支援 | 預設 | `delimiter_hex`；讀取至分隔符，RX 包含分隔符。 |
 | `fixed` | 支援 | 支援 | `expected_bytes`；必須收滿指定的位元組數才成功，不接受 `max_bytes`。 |
-| `idle` | 支援 | 支援 | `idle_gap_ms`；第一個 Byte 前依傳輸 Read Timeout 等待，之後遇到指定靜默間隔即完成 RX。靜默間隔前達到接收上限則以 ReadLimitExceeded 失敗。 |
+| `idle` | 支援 | 支援 | `idle_gap_ms`；無緩衝位元組時，第一個 Byte 前依傳輸 Read Timeout 等待，之後遇到指定靜默間隔即完成 RX。靜默間隔前達到接收上限則以 ReadLimitExceeded 失敗。 |
 
 - **接收上限：** 非 Fixed 模式的 `max_bytes` 是接收上限，不是目標長度（預設 1024）。
 - **成功：** Receive／Query 結果使用 `rx_hex`、`rx_bytes`。
-- **失敗：** Read Timeout／ReadLimitExceeded 會讓 Job 失敗。確認為普通 Receive／Query 的 Read Timeout 時，新增 `error.details.reason: "read_timeout"`；Core 提供的部分 RX 使用 `partial_hex`、`partial_bytes`。既有 `single` Receive 逾時不含 Partial Bytes。
-- **多次讀取失敗：** 多次讀取模式確認發生 Read Timeout 或 ReadLimitExceeded 時，只消費已回報的 Session Partial RX。未回報的尾端 Session Bytes 與尚未讀取的 OS／設備 RX 均保留，後續操作可能收到延遲資料。
+- **失敗：** Read Timeout／ReadLimitExceeded 會讓 Job 失敗。
+- **Read Timeout 細節：** 確認為普通 Receive／Query 的 Read Timeout 時，新增 `error.details.reason: "read_timeout"`。
+- **Partial RX：** Core 提供的部分 RX 使用 `partial_hex`、`partial_bytes`。既有 `single` Receive 逾時時，Partial 欄位存在且為空（`partial_hex: ""`、`partial_bytes: 0`）。
+- **多次讀取失敗：** 多次讀取模式確認發生 Read Timeout 或 ReadLimitExceeded 時，只消費已回報的 Session Partial RX。
+- **保留位元組：** 未回報的尾端 Session Bytes 與尚未讀取的 OS／設備 RX 均保留，後續操作可能收到延遲資料。
 - **文字欄位：** 可選的 UTF-8 `rx_text`、`partial_rx_text` 由 Orchestrator 衍生，不是 Serial Worker 原生結果。
 
 確切 JSON 參數與結果請參閱 Serial Worker Contract。

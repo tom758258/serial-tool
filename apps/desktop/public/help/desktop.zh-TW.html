@@ -57,7 +57,7 @@
 <h2 id="語言與外觀">語言與外觀</h2>
 <ul>
 <li><strong>語言與偏好：</strong> 右上角語言（Language）按鈕顯示目前選用的 English／繁體中文，可立即切換，不重載畫面；手動選擇保存在本機 <code>serial-tool.locale</code>。首次開啟時參考 WebView 語言，其餘以英文備援。</li>
-<li><strong>外觀（Appearance）：</strong> 語言與外觀彼此獨立，外觀可選系統（System）、淺色（Light）或深色（Dark）。</li>
+<li><strong>外觀（Appearance）：</strong> 語言與外觀彼此獨立。每次按外觀按鈕依系統（System）→淺色（Light）→深色（Dark）→系統循環切換；選擇保存在本機 <code>serial-tool.theme</code>，沒有已保存偏好時以系統為預設。</li>
 </ul>
 <p>語言切換不會更動連線、終端機位元組、序列資料或任何匯出格式；Core／CLI／Worker 原始診斷及機器可讀輸出不翻譯。</p>
 <h2 id="離線說明">離線說明</h2>
@@ -92,9 +92,9 @@
 <p>TCP 是原始位元組串流 <strong>Client</strong>，沒有 HTTP、封包切分、自動重連；連線逾時不保證涵蓋 DNS 與全部候選位址嘗試的總時間。</p>
 </li>
 <li>
-<p><strong>模式：</strong> 連線設定的齒輪控制 COM 與 TCP <strong>共用的</strong>執行模式（Execution mode）：實機／模擬。</p>
+<p><strong>模式：</strong> 連線設定的齒輪控制 COM 與 TCP <strong>共用的</strong>執行模式（Execution mode）：實機／模擬；啟動時預設為實機。</p>
 </li>
-<li><strong>模擬：</strong> 模擬為確定性的 <code>loopback-v1</code>，不開實體 COM、DNS 或 TCP Socket。COM 埠選擇／TCP 主機與埠號在模擬時停用，但原值會保留；TCP 逾時仍須有效。</li>
+<li><strong>模擬：</strong> 模擬為確定性的 <code>loopback-v1</code>，不開實體 COM、DNS 或 TCP Socket。COM 埠選擇／TCP 主機與埠號在模擬時停用，但原值會保留；TCP 逾時仍須有效。傳送的位元組會迴送並以 RX 接收；模擬本身不產生週期 RX。</li>
 </ul>
 <p>切換 COM／TCP 分頁會各自保留此次執行期間的輸入值，<strong>關閉程式後不保存連線設定</strong>。按「連線（Connect）」時會驗證數值設定。</p>
 <ul>
@@ -230,7 +230,7 @@
 <p><strong>顯示與可用性：</strong> 顯示模式或「顯示 TX」只影響畫面，不影響匯出；收到至少一個 RX 位元組才能使用 RX 原始資料匯出。</p>
 </li>
 <li>
-<p><strong>紀錄限制：</strong> 清除畫面後無法匯出先前紀錄；超過 5000 筆而被移除的舊事件亦不能匯出。</p>
+<p><strong>紀錄限制：</strong> 清除畫面後無法匯出先前紀錄；超過 5000 筆而被移除的舊事件亦不能匯出。建立新連線也會清空終端機紀錄，需要舊資料時應在重新連線前先匯出；連線嘗試失敗時會還原先前紀錄。</p>
 </li>
 <li><strong>擷取與重播（Capture／Replay）：</strong> 這不是持續寫檔的擷取功能。TX + RX 原始資料只是攤平的歷史位元組，<strong>不是</strong>可回放方向／時間的 Session Replay；若將其送回設備，原 RX 位元組也會作為 TX 發送。</li>
 </ul>
@@ -309,7 +309,7 @@
 </tr>
 </tbody>
 </table>
-<p>切換分頁或複製設定不會修改已建立的連線，亦不會自動轉換載入的序列。</p>
+<p>切換分頁或複製設定不會修改已建立的連線，亦不會自動轉換載入的序列。序列執行期間編輯器鎖定：步驟、設定與新增（New）／載入（Load）／儲存（Save）／驗證（Validate）／執行序列（Run Sequence）控制在執行結束前都不能更動。</p>
 <h3 id="傳輸設定與執行序列run-sequence條件">傳輸設定與執行序列（Run Sequence）條件</h3>
 <p>Sequence JSON 使用 <code>transport: {type, settings}</code>，舊的根欄位 <code>serial</code> 不再支援。</p>
 <table>
@@ -350,11 +350,11 @@
 <tbody>
 <tr>
 <td>上次序列執行（Last Sequence Run）</td>
-<td>只保存在記憶體，包含完成步驟、原始位元組傳輸紀錄，以及失敗時可取得的部分位元組。</td>
+<td>只保存在記憶體，包含完成步驟、原始位元組傳輸紀錄，以及失敗時可取得的部分位元組。開始新的執行（Run）會清掉上次結果。</td>
 </tr>
 <tr>
 <td>步驟結果（Step Results）／傳輸紀錄（Transcript）</td>
-<td>共用捲動區位於狀態與控制下方。新的執行結果從頂端顯示；切換 RX 顯示（RX Display）不重設捲動位置。</td>
+<td>共用捲動區位於狀態與控制下方。讀取（Read）與讀取直到（Read Until）步驟收到的位元組會以 RX 記錄進傳輸紀錄。新的執行結果從頂端顯示；切換 RX 顯示（RX Display）不重設捲動位置。</td>
 </tr>
 <tr>
 <td>失敗結果</td>
@@ -362,7 +362,7 @@
 </tr>
 <tr>
 <td>儲存結果...（Save Result...）</td>
-<td>匯出<strong>完整 JSON</strong>及原始位元組陣列，不受 Hex／文字／兩者顯示選擇影響；沒有結果則無法儲存。</td>
+<td>匯出<strong>完整 JSON</strong>及原始位元組陣列，不受 Hex／文字／兩者顯示選擇影響；沒有結果則無法儲存。不含傳送檔案步驟的檔案 Payload 本身，該步驟只記錄檔名、初始大小與已確認寫入位元組數。</td>
 </tr>
 </tbody>
 </table>
@@ -370,13 +370,13 @@
 <h3 id="序列中的傳送檔案原始資料send-file-raw">序列中的傳送檔案（原始資料）（Send File (Raw)）</h3>
 <ol>
 <li>每個本機檔案新增一個「傳送檔案（原始資料）」（Send File (Raw)）步驟。</li>
-<li>按「選擇檔案...（Choose File...）」或在本機檔案絕對路徑（Absolute local file path）欄位輸入路徑。</li>
+<li>按「選擇檔案...（Choose File...）」或在本機檔案絕對路徑（Absolute local file path）欄位輸入本機磁碟絕對路徑（Windows 不接受 UNC／網路共用路徑）。</li>
 <li>依需求穿插等待（Wait）、讀取（Read）或重複（Repeat）。</li>
 </ol>
 <ul>
 <li>執行程式的電腦必須能存取該路徑。執行到該步驟才讀取並原樣傳送檔案位元組。</li>
 <li>檔案不存在、為空或無法讀取時該步驟失敗。</li>
-<li>結果顯示檔名、初始大小與已確認寫入位元組數，不將完整檔案內容存入序列的傳輸紀錄。</li>
+<li>結果顯示檔名、初始大小與已確認寫入位元組數，不將檔案 Payload 本身存入序列的傳輸紀錄或儲存結果（Save Result）。</li>
 </ul>
 <h2 id="常見問題與限制">常見問題與限制</h2>
 <ul>
@@ -385,7 +385,7 @@
 <li><strong>文字（Text）傳送後沒有回覆：</strong> 確認設備是否要求 CR／LF；文字不會自動加入。</li>
 <li><strong>TCP 連線失敗：</strong> 檢查主機（Host）／IP 與埠號（Port），不要填 HTTP URL；不會自動重連。</li>
 <li><strong>執行序列（Run Sequence）不可使用：</strong> 先按「驗證（Validate）」，並核對目前連線的傳輸類型／設定。</li>
-<li><strong>匯出無資料：</strong> 匯出僅使用目前紀錄，清除畫面（Clear View）與 5000 筆上限都會影響資料。</li>
+<li><strong>匯出無資料：</strong> 匯出僅使用目前紀錄，清除畫面（Clear View）、5000 筆上限與建立新連線都會使舊資料無法匯出，需要舊資料時應在重新連線前先匯出；連線嘗試失敗時會還原先前紀錄。</li>
 <li><strong>自動傳送時無法傳送檔案／執行序列：</strong> 先按「停止自動傳送（Stop Auto TX）」。</li>
 </ul>
 <p>本版本沒有永久執行紀錄、持續寫檔擷取或設備協定封包切分。</p>
