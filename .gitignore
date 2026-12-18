@@ -42,3 +42,6 @@ data/
 
 # Local / private project notes
 Local/
+
+# Help staging output
+.tmp_tests/

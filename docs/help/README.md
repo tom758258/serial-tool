@@ -45,6 +45,19 @@ The sync check generates into a temporary directory and compares the regenerated
 expansion, and the absence of repository-local Markdown links. Local Markdown
 links are rejected, not rewritten; public URLs are retained.
 
+To inspect the generated output without changing the tracked bundles, generate
+the complete Desktop and CLI Help bundles into a staging directory instead:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/generate_help.py --output-dir .tmp_tests/generated_help
+```
+
+```sh
+python scripts/generate_help.py --output-dir .tmp_tests/generated_help
+```
+
+`--output-dir` and `--check` are mutually exclusive.
+
 Python and Markdown are used only for Help development and CI validation.
 Normal CLI/Desktop builds and the Windows EXEs do not require Python. Vite and Tauri
 builds consume the tracked bundle without running the generator. Vite copies

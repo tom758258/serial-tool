@@ -102,12 +102,8 @@ def generate_bundle(sources, output, names):
 
 
 def generate(output=None):
-    # --output-dir preserves the old Desktop-only override used by maintainers.
-    if output is not None:
-        generate_bundle(ROOT / "docs/desktop", output, DESKTOP_NAMES)
-    else:
-        for sources, directory, names in BUNDLES:
-            generate_bundle(sources, directory, names)
+    for sources, directory, names in BUNDLES:
+        generate_bundle(sources, output if output is not None else directory, names)
 
 
 def check():
@@ -135,8 +131,15 @@ def check():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Verify tracked output without changing it")
-    parser.add_argument("--output-dir", type=Path, default=None)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--check", action="store_true", help="Verify tracked output without changing it")
+    group.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Generate the complete Desktop and CLI Help bundles into this directory "
+        "for inspection, without changing the tracked bundles",
+    )
     args = parser.parse_args()
     try:
         if args.check:
