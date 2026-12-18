@@ -1,8 +1,10 @@
 """Focused checks for Serial Tool Desktop Help rendering and validation."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from generate_help import CLI_NAMES, DESKTOP_NAMES, ROOT, render
+from generate_help import CLI_NAMES, CLI_OUTPUT, DESKTOP_NAMES, OUTPUT, ROOT, generate, render
 
 
 class HelpGenerationTests(unittest.TestCase):
@@ -57,6 +59,21 @@ class HelpGenerationTests(unittest.TestCase):
         ):
             with self.subTest(template=template), self.assertRaises(ValueError):
                 render("# Guide", "en", template)
+
+    def test_output_dir_generates_complete_bundle_matching_tracked_output(self):
+        tracked = {
+            **{name: OUTPUT / name for name in (*DESKTOP_NAMES.values(), "help.css")},
+            **{name: CLI_OUTPUT / name for name in CLI_NAMES.values()},
+        }
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            generate(output)
+            self.assertEqual({path.name for path in output.iterdir()}, set(tracked))
+            for name, tracked_path in tracked.items():
+                with self.subTest(name=name):
+                    self.assertEqual(
+                        (output / name).read_bytes(), tracked_path.read_bytes()
+                    )
 
     def test_cli_local_markdown_links_are_still_rejected(self):
         with self.assertRaises(ValueError):
