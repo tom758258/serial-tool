@@ -4,7 +4,7 @@ Desktop 是以 Windows 為優先的 Tauri 2／React／TypeScript／Vite 應用�
 
 ## 開發環境
 
-- **開發需求：** 需安裝 Rust、Node.js、npm 及 Tauri 2 的平台需求；CI 使用 Node.js 24，Rust crates 使用 edition 2024，請使用支援該 edition 的 Rust 工具鏈。Windows 使用**系統提供**的 Microsoft Edge WebView2 Runtime。
+- **開發需求：** 需安裝 Rust 1.94 以上（Desktop 鎖定相依的需求，目前為 Tauri 2.13）、Node.js、npm 及 Tauri 2 的平台需求；CI 使用 Node.js 24，Rust crates 使用 edition 2024。Windows 使用**系統提供**的 Microsoft Edge WebView2 Runtime。
 - **啟動檢查（Windows）：** Serial Tool 在建立 Tauri 視窗前檢查是否可用。
 - **缺少 Runtime（Windows）：** 若不存在，原生 Windows 對話框提供 Yes 開啟 [Microsoft 官方 WebView2 網頁](https://developer.microsoft.com/microsoft-edge/webview2/)，或 No 關閉 Serial Tool；兩種選擇都不會建立應用視窗。
 - **安裝方式（Windows）：** 程式不會自行下載、安裝或打包 WebView2；請安裝後重新啟動。

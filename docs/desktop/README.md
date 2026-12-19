@@ -4,7 +4,7 @@ The Windows-first Desktop uses Tauri 2, React, TypeScript and Vite. This README 
 
 ## Setup
 
-- **Prerequisites:** Install Rust, Node.js, npm, and the platform prerequisites for Tauri 2. CI uses Node.js 24, and the Rust crates use edition 2024, so use a Rust toolchain that supports that edition. On Windows, Desktop uses the system Microsoft Edge WebView2 Runtime.
+- **Prerequisites:** Install Rust 1.94 or newer (required by the locked Desktop dependencies, currently Tauri 2.13), Node.js, npm, and the platform prerequisites for Tauri 2. CI uses Node.js 24, and the Rust crates use edition 2024. On Windows, Desktop uses the system Microsoft Edge WebView2 Runtime.
 - **Startup check (Windows):** Serial Tool checks for a usable runtime before creating a Tauri window.
 - **Missing runtime (Windows):** If unavailable, a native Windows warning offers Yes to open the [official Microsoft WebView2 page](https://developer.microsoft.com/microsoft-edge/webview2/) or No to close Serial Tool. Neither choice creates an application WebView.
 - **Installation (Windows):** Serial Tool does not bundle, download, or automatically install WebView2. Install the runtime, then restart Serial Tool.

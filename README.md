@@ -50,7 +50,7 @@ See [Monorepo Layout](docs/architecture/monorepo-layout.md) for ownership, lockf
 | --- | --- |
 | Rust, serialport | Core and UART/COM communication |
 | Clap, Serde/serde_json | CLI arguments and machine-readable data |
-| Tauri 2 | Windows Desktop shell backed directly by Core |
+| Tauri 2.13 | Windows Desktop shell backed directly by Core |
 | React, TypeScript, Vite | Desktop interface and frontend build |
 | Microsoft Edge WebView2 Runtime | Must already be installed on Windows; not bundled and not installed automatically |
 
@@ -84,7 +84,7 @@ Dry-run validates a supported operation without opening a COM port, TCP socket, 
 
 ### Desktop development
 
-Install Rust (with edition 2024 support), Node.js/npm, and Tauri 2 platform prerequisites. On Windows, Microsoft Edge WebView2 Runtime must already be installed on the system; it is not bundled and the application does not install it automatically.
+Install Rust 1.94 or newer (required by the locked Desktop dependencies), Node.js/npm, and Tauri 2 platform prerequisites. On Windows, Microsoft Edge WebView2 Runtime must already be installed on the system; it is not bundled and the application does not install it automatically.
 
 ```sh
 cd apps/desktop
