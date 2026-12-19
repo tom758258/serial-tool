@@ -50,7 +50,7 @@ scripts/                   # Windows Build、Release Acceptance 與 Help 產生�
 | --- | --- |
 | Rust、serialport | Core 與 UART／COM 通訊 |
 | Clap、Serde／serde_json | CLI 參數及機器可讀資料 |
-| Tauri 2 | 直接使用 Core 的 Windows Desktop 外殼 |
+| Tauri 2.13 | 直接使用 Core 的 Windows Desktop 外殼 |
 | React、TypeScript、Vite | Desktop 介面及前端建置 |
 | Microsoft Edge WebView2 Runtime | 須已安裝於 Windows 系統；不隨附，也不自動安裝 |
 
@@ -84,7 +84,7 @@ Dry-run 只驗證適用的操作，不開啟 COM 埠、TCP Socket 或進行 DNS 
 
 ### Desktop 開發
 
-需安裝 Rust（支援 edition 2024）、Node.js／npm 及 Tauri 2 平台相依環境。在 Windows 上，Microsoft Edge WebView2 Runtime 須已安裝於系統；不隨附，程式也不會自動安裝。
+需安裝 Rust 1.94 以上（Desktop 鎖定相依的需求）、Node.js／npm 及 Tauri 2 平台相依環境。在 Windows 上，Microsoft Edge WebView2 Runtime 須已安裝於系統；不隨附，程式也不會自動安裝。
 
 ```sh
 cd apps/desktop

@@ -9,7 +9,7 @@ Work from the repository root. See the [root README](../README.md) and component
 | Component | Setup |
 | --- | --- |
 | Core and CLI / Worker | Rust toolchain supporting edition 2024; the root Cargo workspace and tracked `Cargo.lock`. |
-| Desktop | Rust, Node.js/npm, Tauri 2 platform prerequisites, and the system WebView2 Runtime on Windows. Desktop has a separate Rust workspace and lockfile. |
+| Desktop | Rust 1.94 or newer (required by the locked Desktop dependencies, currently Tauri 2.13), Node.js/npm, Tauri 2 platform prerequisites, and the system WebView2 Runtime on Windows. Desktop has a separate Rust workspace and lockfile. |
 | Offline Help development | Python and the pinned dependency in [requirements-help.txt](../scripts/requirements-help.txt); not required for normal EXE builds. |
 
 For example, from the repository root:
