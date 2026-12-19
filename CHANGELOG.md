@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Updated the Desktop Tauri dependencies (tauri 2.13.1, @tauri-apps/api
+  2.13.0) to pick up the upstream Windows multi-resolution ICO handling
+  fixes, so the running window and taskbar icons use a properly sized
+  image instead of upscaling the smallest ICO entry. Icon assets are
+  unchanged.
+
 ## 1.0.0
 
 ### Added
