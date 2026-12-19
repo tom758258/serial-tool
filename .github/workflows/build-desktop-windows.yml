@@ -18,6 +18,7 @@ permissions:
 concurrency:
   group: serial-tool-windows-build-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build-windows:
