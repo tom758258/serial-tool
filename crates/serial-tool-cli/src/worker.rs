@@ -1266,25 +1266,14 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             });
             let mut accepted = job_event("job_accepted", run_id, &identity);
             accepted["status"] = json!("accepted");
-            // Deliver job_accepted while holding the State lock, before the
-            // job can start. If stdout is unavailable the operation is
-            // never queued, so no device TX can follow the failure.
-            if let Err(error) = try_emit(output, &accepted) {
-                mark_output_failure(&mut current, &error);
-                current.active = None;
-                current.accepted -= 1;
-                eprintln!("Worker output unavailable: {error}");
-                return write_response(
-                    stream,
-                    500,
-                    &json!({
-                        "schema_version": 3, "run_id": run_id, "status": "error",
-                        "command": response["command"], "job_id": response["job_id"],
-                        "kind": "async_job", "worker_job_id": null,
-                        "error": common_error("worker", "runtime_error", "worker output unavailable"),
-                    }),
-                );
-            }
+            // Queue first, then deliver job_accepted, holding the State
+            // lock throughout: an unavailable runner must not produce a
+            // job_accepted event with no terminal event, and the runner
+            // cannot start the job until this lock is released. If the
+            // delivery fails, the output failure is marked before
+            // unlocking, so the runner skips the device operation (no TX)
+            // and synthesizes the failed terminal count instead of
+            // writing to the broken pipe.
             if sender
                 .send(Job {
                     identity,
@@ -1306,6 +1295,20 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
                         "command": response["command"], "job_id": response["job_id"],
                         "kind": "async_job", "worker_job_id": null,
                         "error": common_error("worker", "runtime_error", "runner unavailable"),
+                    }),
+                );
+            }
+            if let Err(error) = try_emit(output, &accepted) {
+                mark_output_failure(&mut current, &error);
+                eprintln!("Worker output unavailable: {error}");
+                return write_response(
+                    stream,
+                    500,
+                    &json!({
+                        "schema_version": 3, "run_id": run_id, "status": "error",
+                        "command": response["command"], "job_id": response["job_id"],
+                        "kind": "async_job", "worker_job_id": null,
+                        "error": common_error("worker", "runtime_error", "worker output unavailable"),
                     }),
                 );
             }

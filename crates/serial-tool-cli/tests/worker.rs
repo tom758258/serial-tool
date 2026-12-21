@@ -1615,7 +1615,7 @@ fn assert_worker_output_failure_exit(child: &mut Child, ready: &Value) {
 #[test]
 fn worker_stdout_broken_pipe_exits_without_panic_or_new_job() {
     // Ordinary idle: the next command discovers the broken pipe at
-    // job_accepted and must not be queued.
+    // job_accepted; the queued job must not start the device operation.
     let (mut child, stdout, ready) = spawn_raw_worker(&[]);
     drop(stdout);
     let (code, response) = request(
