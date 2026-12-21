@@ -98,8 +98,9 @@
 </li>
 <li><strong>Simulation:</strong> Simulation uses deterministic <code>loopback-v1</code>, with no COM access, DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled but retain their values. TCP timeouts must remain valid in Simulation. Transmitted bytes loop back and are received as RX; Simulation generates no periodic RX of its own.</li>
 <li><strong>Form values:</strong> The COM and TCP form values are separately retained when switching tabs, but neither is saved across app restarts.</li>
+<li><strong>Validation:</strong> COM Baud rate must be a positive integer up to 4,294,967,295 and COM Timeout (ms) a nonnegative integer (0 is allowed) that can be represented exactly; blank or invalid values show a message and disable Connect, and are not silently replaced. Other numeric connection settings are validated on Connect.</li>
 <li>
-<p><strong>Validation:</strong> Numeric connection settings are validated on Connect.</p>
+<p><strong>Closing:</strong> Closing the main window disconnects the session (including stopping Auto TX), closes Help, and exits, even if Help is open. Closing Help alone does not affect the connection.</p>
 </li>
 <li>
 <p><strong>Locked controls:</strong> Transport, connection settings and execution mode are locked while connecting, connected, running or disconnecting. Disconnect is available only while connected: while connecting or running a Sequence, wait for the operation to finish; while connected, disconnect first; while disconnecting, wait for it to complete; if already disconnected, switch directly.</p>
@@ -213,6 +214,7 @@
 </table>
 <p>Raw exports contain no direction labels, separators, line endings, event boundaries, timestamps, or other metadata. Their default filenames include the local export time as <code>YYYYMMDD_HHmmss</code>.</p>
 <ul>
+<li><strong>Menu:</strong> The Export menu closes on a second click, an outside click, Escape (which restores focus to Export), selecting an item, switching views, or Clear View.</li>
 <li><strong>Display independence:</strong> Display Mode and Show TX only affect presentation and do not filter exports.</li>
 <li><strong>Availability:</strong> RX Raw is unavailable until at least one RX byte exists.</li>
 <li><strong>History limits:</strong> Clear View clears the current Terminal history, so cleared data is no longer available for any export. Entries evicted by the 5000-entry history limit are likewise unavailable. Starting a new connection also clears the Terminal history, so export anything you still need before reconnecting; if the connection attempt fails, the previous history is restored.</li>

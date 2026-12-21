@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import SequenceEditor from './SequenceEditor'
 import { useI18n } from './i18n/I18nProvider'
-import { continuousRxHex, defaultLine, defaultTcpConnection, display, freshSequence, hex, rxTextFragments, serialSettingDifferences, sequenceMatches, tcpConnectSettings } from './model'
+import { continuousRxHex, defaultLine, defaultTcpConnection, display, freshSequence, hex, rxTextFragments, serialSettingDifferences, sequenceMatches, tcpConnectSettings, validateComNumeric } from './model'
 import type { ConnectionSettings, Display, Port, RunResult, Sequence, SessionEvent, TcpConnectionSettings, TerminalDisplay, Transport } from './model'
 
 type Status = 'disconnected' | 'connecting' | 'connected' | 'running' | 'disconnecting' | 'error'
@@ -48,6 +48,8 @@ export default function App() {
   const [connectionExpanded, setConnectionExpanded] = useState(true)
   const [exportOpen, setExportOpen] = useState(false)
   const [settings, setSettings] = useState<ConnectionSettings>({ port: '', ...defaultLine })
+  const [baudRateInput, setBaudRateInput] = useState(String(defaultLine.baud_rate))
+  const [timeoutInput, setTimeoutInput] = useState(String(defaultLine.timeout_ms))
   const [ports, setPorts] = useState<Port[]>([])
   const [status, setStatus] = useState<Status>('disconnected')
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -70,6 +72,8 @@ export default function App() {
   const resultContentRef = useRef<HTMLDivElement>(null)
   const connectionOptionsWrap = useRef<HTMLDivElement>(null)
   const connectionOptionsToggle = useRef<HTMLButtonElement>(null)
+  const exportMenuWrap = useRef<HTMLDivElement>(null)
+  const exportToggle = useRef<HTMLButtonElement>(null)
   const currentConnection = useRef(0)
 
   const connected = status === 'connected' || status === 'running'
@@ -81,6 +85,12 @@ export default function App() {
   const transportMatches = sequenceMatches(draft, transport, settings, tcpSettings)
   const autoTxPayloadReady = autoTxSource === 'file' ? Boolean(autoTxFilePath) : Boolean(txInput)
   const settingsLocked = connected || busy
+  const comNumeric = validateComNumeric(baudRateInput, timeoutInput)
+  const connectionSettingsValid = transport === 'serial'
+    ? comNumeric.ok
+    : /^[0-9]+$/.test(tcpSettings.io_timeout_ms.trim())
+      && Number.isSafeInteger(Number(tcpSettings.io_timeout_ms))
+      && Number(tcpSettings.io_timeout_ms) > 0
   const hasRxBytes = history.some(entry => entry.direction === 'rx' && entry.bytes.length > 0)
   const isContinuous = rxDisplay === 'continuous-text' || rxDisplay === 'continuous-hex'
   const rxText = useMemo(() => rxTextFragments(history, rxDisplay === 'continuous-text'), [history, rxDisplay])
@@ -144,6 +154,24 @@ export default function App() {
     }
   }, [connectionOptionsOpen])
 
+  useEffect(() => {
+    if (!exportOpen) return
+    const dismiss = (event: PointerEvent) => {
+      if (!exportMenuWrap.current?.contains(event.target as Node | null)) setExportOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setExportOpen(false)
+      exportToggle.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [exportOpen])
+
   async function refreshPorts() {
     try {
       setPorts(await invoke<Port[]>('list_serial_ports'))
@@ -155,14 +183,29 @@ export default function App() {
 
   function updateSetting(key: keyof ConnectionSettings, value: string) {
     setSettings(previous => ({ ...previous, [key]:
-      ['baud_rate', 'data_bits', 'stop_bits', 'timeout_ms'].includes(key) ? Number(value) : value }))
+      ['data_bits', 'stop_bits'].includes(key) ? Number(value) : value }))
+  }
+
+  function updateComNumeric(field: 'baud_rate' | 'timeout_ms', value: string) {
+    const baud = field === 'baud_rate' ? value : baudRateInput
+    const timeout = field === 'timeout_ms' ? value : timeoutInput
+    if (field === 'baud_rate') setBaudRateInput(value)
+    else setTimeoutInput(value)
+    const validated = validateComNumeric(baud, timeout)
+    if (validated.ok) {
+      setSettings(previous => ({ ...previous, baud_rate: validated.baud_rate, timeout_ms: validated.timeout_ms }))
+    }
   }
 
   async function connect() {
     let tcpParameters: ReturnType<typeof tcpConnectSettings> | null = null
     if (transport === 'serial') {
+      if (!comNumeric.ok) {
+        const key = comNumeric.errors.baud_rate ?? comNumeric.errors.timeout_ms
+        setNotice({ message: 'connection.validation.' + key, localized: true, kind: 'error' })
+        return
+      }
       if (mode === 'live' && !settings.port) { setNotice({ message: 'connection.select_port_first', localized: true, kind: 'error' }); return }
-      if (!Number.isInteger(settings.baud_rate) || settings.baud_rate <= 0) { setNotice({ message: 'connection.baud_positive', localized: true, kind: 'error' }); return }
     } else {
       try { tcpParameters = tcpConnectSettings(tcpSettings, mode) }
       catch (error) {
@@ -203,7 +246,11 @@ export default function App() {
     setHistory([])
     try {
       await invoke(transport === 'serial' ? 'connect_serial' : 'connect_tcp', {
-        mode, settings: transport === 'serial' ? settings : tcpParameters, events: channel,
+        mode,
+        settings: transport === 'serial' && comNumeric.ok
+          ? { ...settings, baud_rate: comNumeric.baud_rate, timeout_ms: comNumeric.timeout_ms }
+          : tcpParameters,
+        events: channel,
       })
       setStatus(previous => previous === 'error' || previous === 'disconnected' ? previous : 'connected')
     } catch (error) {
@@ -406,7 +453,7 @@ export default function App() {
         <span className={`status ${status}`}>{t(transport === 'serial' ? 'connection.com_port' : 'connection.tcp')} · {t(mode === 'live' ? 'connection.live' : 'connection.simulation')} · {t('common.status.' + status)}</span>
         <div className="connection-options-wrap" ref={connectionOptionsWrap}>
           <button type="button" ref={connectionOptionsToggle} className="connection-options-toggle" title={t('connection.options')} aria-label={t('connection.options')}
-            aria-expanded={connectionOptionsOpen} aria-controls="connection-options" onClick={() => setConnectionOptionsOpen(previous => !previous)}>
+            aria-expanded={connectionOptionsOpen} aria-controls="connection-options" onClick={() => { setExportOpen(false); setConnectionOptionsOpen(previous => !previous)}}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="m9 3-.7 2.7-2 .9-2.5-.7-2 3.4 1.9 2v2.4l-1.9 2 2 3.4 2.5-.7 2 .9L9 22h4l.7-2.7 2-.9 2.5.7 2-3.4-1.9-2v-2.4l1.9-2-2-3.4-2.5.7-2-.9L13 3Z" />
               <circle cx="11" cy="12.5" r="3" />
@@ -446,13 +493,19 @@ export default function App() {
         return port ? [port.manufacturer, port.product, port.serial_number].filter(Boolean).join(' · ') : ''
       })()}</p>}
       <div className="connection-serial-grid">
-        <label>{t('connection.baud_rate')}<input disabled={settingsLocked} type="number" value={settings.baud_rate} onChange={event => updateSetting('baud_rate', event.target.value)} /></label>
+        <label>{t('connection.baud_rate')}<input disabled={settingsLocked} inputMode="numeric" value={baudRateInput}
+          aria-invalid={Boolean(comNumeric.errors.baud_rate)} aria-describedby={comNumeric.errors.baud_rate ? 'baud-rate-error' : undefined}
+          onChange={event => updateComNumeric('baud_rate', event.target.value)} /></label>
         <label>{t('connection.data_bits')}<select disabled={settingsLocked} value={settings.data_bits} onChange={event => updateSetting('data_bits', event.target.value)}>{[5, 6, 7, 8].map(value => <option key={value}>{value}</option>)}</select></label>
         <label>{t('connection.parity')}<select disabled={settingsLocked} value={settings.parity} onChange={event => updateSetting('parity', event.target.value)}>{['none', 'odd', 'even'].map(value => <option key={value} value={value}>{t('common.choice.' + value)}</option>)}</select></label>
         <label>{t('connection.stop_bits')}<select disabled={settingsLocked} value={settings.stop_bits} onChange={event => updateSetting('stop_bits', event.target.value)}>{[1, 2].map(value => <option key={value}>{value}</option>)}</select></label>
         <label>{t('connection.flow_control')}<select disabled={settingsLocked} value={settings.flow_control} onChange={event => updateSetting('flow_control', event.target.value)}>{['none', 'software', 'hardware'].map(value => <option key={value} value={value}>{t('common.choice.' + value)}</option>)}</select></label>
-        <label>{t('connection.timeout')}<input disabled={settingsLocked} type="number" value={settings.timeout_ms} onChange={event => updateSetting('timeout_ms', event.target.value)} /></label>
+        <label>{t('connection.timeout')}<input disabled={settingsLocked} inputMode="numeric" value={timeoutInput}
+          aria-invalid={Boolean(comNumeric.errors.timeout_ms)} aria-describedby={comNumeric.errors.timeout_ms ? 'timeout-error' : undefined}
+          onChange={event => updateComNumeric('timeout_ms', event.target.value)} /></label>
       </div>
+      {comNumeric.errors.baud_rate && <p id="baud-rate-error" className="error-text" role="alert">{t('connection.validation.' + comNumeric.errors.baud_rate)}</p>}
+      {comNumeric.errors.timeout_ms && <p id="timeout-error" className="error-text" role="alert">{t('connection.validation.' + comNumeric.errors.timeout_ms)}</p>}
       </> : <div className="connection-tcp-grid">
         <label>{t('connection.host')}<input disabled={settingsLocked || mode === 'simulation'} value={tcpSettings.host} placeholder={t('connection.host_placeholder')} onChange={event => setTcpSettings(previous => ({ ...previous, host: event.target.value }))} /></label>
         <label>{t('connection.port')}<input disabled={settingsLocked || mode === 'simulation'} inputMode="numeric" value={tcpSettings.port} placeholder="1–65535" onChange={event => setTcpSettings(previous => ({ ...previous, port: event.target.value }))} /></label>
@@ -460,7 +513,7 @@ export default function App() {
         <label>{t('connection.io_timeout')}<input disabled={settingsLocked} inputMode="numeric" value={tcpSettings.io_timeout_ms} onChange={event => setTcpSettings(previous => ({ ...previous, io_timeout_ms: event.target.value }))} /></label>
       </div>}
       <div className="connection-actions">
-        <button className="primary" disabled={settingsLocked || (transport === 'serial' && ((mode === 'live' && !settings.port) || settings.baud_rate <= 0))} onClick={() => void connect()}>{t('connection.connect')}</button>
+        <button className="primary" disabled={settingsLocked || (transport === 'serial' && ((mode === 'live' && !settings.port) || !comNumeric.ok))} onClick={() => void connect()}>{t('connection.connect')}</button>
         <button disabled={status !== 'connected'} onClick={() => void disconnect()}>{t('connection.disconnect')}</button>
       </div>
       </div>
@@ -468,8 +521,8 @@ export default function App() {
 
     {notice && <div className={`notice notice-${notice.kind}`} role="status">{notice.localized ? t(notice.message, notice.params) : notice.message}</div>}
 
-    <nav className="tabs" aria-label={t('terminal.main_views')}><button className={tab === 'terminal' ? 'active' : ''} onClick={() => { terminalFollowBottom.current = true; setTab('terminal') }}>{t('terminal.title')}</button>
-      <button className={tab === 'sequence' ? 'active' : ''} onClick={() => setTab('sequence')}>{t('common.sequence_tab')}</button></nav>
+    <nav className="tabs" aria-label={t('terminal.main_views')}><button className={tab === 'terminal' ? 'active' : ''} onClick={() => { terminalFollowBottom.current = true; setExportOpen(false); setTab('terminal') }}>{t('terminal.title')}</button>
+      <button className={tab === 'sequence' ? 'active' : ''} onClick={() => { setExportOpen(false); setTab('sequence') }}>{t('common.sequence_tab')}</button></nav>
 
     {tab === 'terminal' ? <section className="terminal panel">
       <div className="section-heading"><h2>{t('terminal.title')}</h2><div className="toolbar"><label>{t('terminal.display_mode')} <select aria-label={t('terminal.display_mode')} value={rxDisplay} onChange={event => { terminalFollowBottom.current = true; setRxDisplay(event.target.value as TerminalDisplay) }}>
@@ -485,9 +538,9 @@ export default function App() {
       </select></label>
         <label className="show-tx"><input type="checkbox" checked={showTx} disabled={isContinuous} onChange={event => { terminalFollowBottom.current = true; setShowTx(event.target.checked) }} />{t('terminal.show_tx')}</label>
         <button onClick={() => { terminalFollowBottom.current = true; setHistory([]); setExportOpen(false) }}>{t('terminal.clear_view')}</button>
-        <div className="export-menu-wrap">
-          <button type="button" disabled={!history.length} aria-expanded={exportOpen} aria-controls="terminal-export-menu"
-            onClick={() => setExportOpen(previous => !previous)}>{t('terminal.export')}</button>
+        <div className="export-menu-wrap" ref={exportMenuWrap}>
+          <button type="button" ref={exportToggle} disabled={!history.length} aria-expanded={exportOpen} aria-controls="terminal-export-menu"
+            onClick={() => { setConnectionOptionsOpen(false); setExportOpen(previous => !previous) }}>{t('terminal.export')}</button>
           <div id="terminal-export-menu" className="export-menu" hidden={!exportOpen}>
             <button type="button" onClick={() => { setExportOpen(false); void exportTerminalLog() }}>{t('terminal.export_log')}</button>
             <button type="button" disabled={!hasRxBytes} onClick={() => { setExportOpen(false); void exportRaw('rx') }}>{t('terminal.export_rx')}</button>
@@ -519,7 +572,15 @@ export default function App() {
     </section> : <><SequenceEditor draft={draft} onChange={setDraft} connection={settings} tcpConnection={tcpSettings}
       connectionTransport={transport} disabled={status === 'running'}
       isConnected={connected} serialDifferences={serialDifferences}
-      onNew={() => setDraft(freshSequence(settings, transport, Number(tcpSettings.io_timeout_ms)))} onLoad={() => void loadSequence()} onSave={() => void saveSequence()}
+      connectionSettingsValid={connectionSettingsValid}
+      onNew={() => {
+        if (!connectionSettingsValid) return
+        setDraft(freshSequence(
+          comNumeric.ok ? { ...settings, baud_rate: comNumeric.baud_rate, timeout_ms: comNumeric.timeout_ms } : settings,
+          transport,
+          Number(tcpSettings.io_timeout_ms),
+        ))
+      }} onLoad={() => void loadSequence()} onSave={() => void saveSequence()}
       onValidate={() => void validate()} onRun={() => void runSequence()} canRun={canTransmit && transportMatches}
       onChooseFile={async () => {
         try {

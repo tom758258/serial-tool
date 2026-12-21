@@ -603,6 +603,15 @@ fn query<T: Transport>(
     session.read_until(delimiter, max_bytes)
 }
 
+/// Write one result line to stdout without panicking when the downstream
+/// reader has already closed the pipe.
+fn print_stdout_line(line: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{line}")?;
+    stdout.flush()
+}
+
 impl Cli {
     pub fn run(self) -> i32 {
         let command = match self.command {
@@ -628,17 +637,23 @@ impl Cli {
         let machine = output.machine();
         match self_.execute() {
             Ok((value, text)) => {
-                if machine {
-                    println!("{value}");
-                } else {
-                    println!("{text}");
+                let line = if machine { value.to_string() } else { text };
+                if let Err(error) = print_stdout_line(&line) {
+                    eprintln!("Cannot write result to stdout: {error}");
+                    return 3;
                 }
                 0
             }
             Err(error) => {
                 let code = error.exit_code();
                 if machine {
-                    println!("{}", error_json(name, &error));
+                    if let Err(write_error) =
+                        print_stdout_line(&error_json(name, &error).to_string())
+                    {
+                        eprintln!(
+                            "Cannot write error result to stdout: {write_error}; cause: {error}"
+                        );
+                    }
                 } else {
                     eprintln!("{error}");
                     if let CliError::SequenceExecution(failure) = &error

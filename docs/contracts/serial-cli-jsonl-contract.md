@@ -16,7 +16,11 @@ the [Serial Sequence contract](serial-sequence-contract.md). The persistent
 Each accepts `--format text|json|jsonl` (default `text`) or `--json` as an alias
 for `--format json`. Each one-shot machine command writes one complete JSON
 object to stdout. JSONL output has exactly one object line. Text mode writes
-human-readable output to stdout and errors to stderr.
+human-readable output to stdout and errors to stderr. If a one-shot result
+cannot be written to stdout (for example, the downstream reader closed the
+pipe), the command does not panic or rerun: a successful result exits `3`,
+and a failed result keeps its original exit code, with a diagnostic on
+stderr.
 
 `receive`, `query`, and `sequence run` accept `--rx-display hex|text|both`
 with default `hex`. This runtime presentation option affects only text-mode
@@ -132,7 +136,9 @@ CLI argument/validation errors exit 2; runtime connect and I/O errors exit 3.
 - `error`: after machine handling starts, a validation or runtime failure
   contains `ok: false`, `command`, `message`, and `exit_code`. When Core
   supplies partial RX bytes, it also contains `partial_hex` and
-  `partial_bytes`.
+  `partial_bytes`. This includes a delimiter Query/Receive that reached EOF
+  after partial RX; the failure remains a read failure (exit `3`), not a
+  read timeout.
   A `sequence run` StepRunner failure also includes the failing `step_id`,
   completed `step_results`, and completed logical `transcript`. A failed
   `send_file` additionally returns `file_name`, confirmed `bytes_written`,

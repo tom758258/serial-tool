@@ -257,7 +257,9 @@ confirmed ordinary Receive or Query `Error::Timeout` keeps the existing
 `serial_error` / `tcp_error` code and adds
 `error.details.reason: "read_timeout"`; other errors do not use this reason.
 Partial RX supplied by Core appears as `partial_hex` and `partial_bytes`
-(including an empty value for a zero-byte read timeout). For an ordinary
+(including an empty value for a zero-byte read timeout, and the accumulated
+bytes when a delimiter Receive/Query reaches EOF early; that failure remains
+fatal `tcp_error` for TCP, without a `read_timeout` reason). For an ordinary
 Worker Receive/Query with a multi-read completion mode, confirmed Read Timeout
 or ReadLimitExceeded consumes only the partial bytes already reported from
 the `SerialSession` internal RX buffer. Unreported trailing Session bytes and
@@ -417,6 +419,14 @@ validation errors have `scope: "request"`, `fatal: false`, category
 `validation`, and exit `2`. Fatal Worker errors have `scope: "worker"`,
 `fatal: true`, category `worker`, and code `runtime_error`; they emit a failed
 summary and exit `3`. Early failures may omit `ready`.
+
+If Worker stdout becomes unavailable (for example, the reader closed the
+pipe), the Worker does not panic: it stops accepting new jobs, does not start
+a job whose `job_accepted`/`job_started` event could not be delivered, does
+not resend TX, releases the Session and control port, reports a diagnostic
+on stderr, and exits `3`. A JSONL terminal or summary that cannot be
+delivered is not retried through the broken pipe, so consumers must not
+treat its absence as permission to resend.
 
 Summary reports `ok`, `fatal_error` (Common Error or null), intended `exit_code`,
 and accepted, succeeded, and failed counts. Ordinary job failure does not make

@@ -64,6 +64,7 @@ struct State {
     succeeded: u64,
     failed: u64,
     fatal: Option<String>,
+    output_error: Option<String>,
 }
 
 struct HttpContext<'a, W: Write> {
@@ -89,6 +90,7 @@ impl State {
             succeeded: 0,
             failed: 0,
             fatal: None,
+            output_error: None,
         }
     }
 }
@@ -543,8 +545,14 @@ fn try_emit<W: Write>(output: &Mutex<W>, value: &Value) -> io::Result<()> {
     stdout.flush()
 }
 
-fn emit<W: Write>(output: &Mutex<W>, value: &Value) {
-    try_emit(output, value).expect("stdout write failed");
+/// Record a stdout failure as fatal and stop accepting new work. The first
+/// diagnostic wins; later writes to the broken pipe are not retried as a
+/// reporting channel.
+fn mark_output_failure(state: &mut State, error: &io::Error) {
+    state.stopping = true;
+    let message = format!("Worker output unavailable: {error}");
+    state.output_error.get_or_insert_with(|| message.clone());
+    state.fatal.get_or_insert(message);
 }
 
 fn fatal_stream(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: &State) -> i32 {
@@ -568,18 +576,7 @@ fn fatal_stream(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: 
 }
 
 fn fatal(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: &State) -> i32 {
-    let mut error = event("error", run_id);
-    error["ok"] = json!(false);
-    error["exit_code"] = json!(3);
-    error["message"] = json!(message);
-    error["scope"] = json!("worker");
-    error["fatal"] = json!(true);
-    error["error"] = common_error("worker", "runtime_error", message);
-    emit(output, &error);
-    let mut summary = summary(run_id, state, false);
-    summary["fatal_error"] = error["error"].clone();
-    emit(output, &summary);
-    3
+    fatal_stream(output, run_id, message, state)
 }
 
 fn summary(run_id: &str, state: &State, ok: bool) -> Value {
@@ -629,7 +626,9 @@ impl WorkerArgs {
                 value["scope"] = json!("request");
                 value["fatal"] = json!(false);
                 value["error"] = common_error("validation", "validation_error", &error.to_string());
-                emit(&output, &value);
+                if let Err(write_error) = try_emit(&output, &value) {
+                    eprintln!("Worker output unavailable: {write_error}; cause: {}", error);
+                }
                 return 2;
             }
         };
@@ -793,8 +792,11 @@ impl WorkerArgs {
                 eprintln!("Serial Worker ready output failed: {error}");
                 return 3;
             }
-        } else {
-            emit(&output, &ready);
+        } else if let Err(error) = try_emit(&output, &ready) {
+            drop(sender);
+            let _ = runner.join();
+            eprintln!("Serial Worker ready output failed: {error}");
+            return 3;
         }
         if let Some((runtime, control)) = &streaming_runtime {
             let active = {
@@ -927,8 +929,10 @@ impl WorkerArgs {
             } else {
                 fatal(&output, &run_id, &message, &current)
             }
+        } else if let Err(error) = try_emit(&output, &summary(&run_id, &current, true)) {
+            eprintln!("Worker summary output unavailable: {error}");
+            3
         } else {
-            emit(&output, &summary(&run_id, &current, true));
             0
         }
     }
@@ -988,8 +992,24 @@ fn run_jobs_with<W: Write>(
                 active.timestamp_utc = started["timestamp_utc"].as_str().unwrap().to_owned();
             }
         }
-        emit(&output, &started);
-        let result = execute_job(job.operation, &state);
+        // If stdout is already known to be unavailable, or job_started
+        // cannot be delivered, do not start the device operation.
+        let output_failure = {
+            let current = state.lock().unwrap();
+            current.output_error.clone()
+        };
+        let result = if let Some(message) = output_failure {
+            Err(WorkerOperationError::Runtime(message))
+        } else if let Err(error) = try_emit(&output, &started) {
+            let mut current = state.lock().unwrap();
+            mark_output_failure(&mut current, &error);
+            let message = current.output_error.clone().unwrap();
+            drop(current);
+            eprintln!("Worker output unavailable: {error}");
+            Err(WorkerOperationError::Runtime(message))
+        } else {
+            execute_job(job.operation, &state)
+        };
         let mut terminal = job_event("job_finished", &run_id, &job.identity);
         terminal["result"] = Value::Null;
         terminal["error"] = Value::Null;
@@ -1085,7 +1105,12 @@ fn run_jobs_with<W: Write>(
                 current.failed += 1;
             }
             current.last_job = Some(terminal.clone());
-            emit(&output, &terminal);
+            if current.output_error.is_none()
+                && let Err(error) = try_emit(&output, &terminal)
+            {
+                mark_output_failure(&mut current, &error);
+                eprintln!("Worker output unavailable: {error}");
+            }
             current.active = None;
             if current.fatal.is_some() {
                 break;
@@ -1098,7 +1123,10 @@ fn is_fatal_tcp_error(error: &WorkerOperationError) -> bool {
     fn fatal(error: &Error) -> bool {
         matches!(
             error,
-            Error::ReadFailed(_) | Error::WriteFailed(_) | Error::FlushFailed(_)
+            Error::ReadFailed(_)
+                | Error::ReadFailedWithPartial { .. }
+                | Error::WriteFailed(_)
+                | Error::FlushFailed(_)
         )
     }
     match error {
@@ -1238,6 +1266,25 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             });
             let mut accepted = job_event("job_accepted", run_id, &identity);
             accepted["status"] = json!("accepted");
+            // Deliver job_accepted while holding the State lock, before the
+            // job can start. If stdout is unavailable the operation is
+            // never queued, so no device TX can follow the failure.
+            if let Err(error) = try_emit(output, &accepted) {
+                mark_output_failure(&mut current, &error);
+                current.active = None;
+                current.accepted -= 1;
+                eprintln!("Worker output unavailable: {error}");
+                return write_response(
+                    stream,
+                    500,
+                    &json!({
+                        "schema_version": 3, "run_id": run_id, "status": "error",
+                        "command": response["command"], "job_id": response["job_id"],
+                        "kind": "async_job", "worker_job_id": null,
+                        "error": common_error("worker", "runtime_error", "worker output unavailable"),
+                    }),
+                );
+            }
             if sender
                 .send(Job {
                     identity,
@@ -1247,6 +1294,10 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             {
                 current.active = None;
                 current.accepted -= 1;
+                current.stopping = true;
+                current
+                    .fatal
+                    .get_or_insert_with(|| "runner unavailable".to_string());
                 return write_response(
                     stream,
                     500,
@@ -1258,8 +1309,6 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
                     }),
                 );
             }
-            // The runner takes this State lock before emitting job_started.
-            emit(output, &accepted);
             drop(current);
             write_response(stream, 202, &response)
         }
@@ -1277,7 +1326,10 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             let mut current = state.lock().unwrap();
             if !current.stopping {
                 current.stopping = true;
-                emit(output, &event("stop_requested", run_id));
+                if let Err(error) = try_emit(output, &event("stop_requested", run_id)) {
+                    mark_output_failure(&mut current, &error);
+                    eprintln!("Worker output unavailable: {error}");
+                }
             }
             write_response(
                 stream,
@@ -2411,7 +2463,7 @@ mod tests {
             assert_eq!(current.accepted, 1);
             assert_eq!(current.failed, u64::from(stopped));
             assert_eq!(current.succeeded, u64::from(!stopped));
-            emit(&output, &summary("send-file-run", &current, true));
+            try_emit(&output, &summary("send-file-run", &current, true)).unwrap();
             let bytes = output.lock().unwrap();
             let events: Vec<Value> = std::str::from_utf8(&bytes)
                 .unwrap()

@@ -43,6 +43,37 @@ export function tcpConnectSettings(settings: TcpConnectionSettings, mode: 'live'
   return { host, port, connect_timeout_ms, io_timeout_ms }
 }
 
+export type ComNumericErrors = {
+  baud_rate?: 'baud_required' | 'baud_integer' | 'baud_range'
+  timeout_ms?: 'timeout_required' | 'timeout_integer' | 'timeout_range'
+}
+
+export type ComNumericResult =
+  | { ok: true; baud_rate: number; timeout_ms: number; errors: ComNumericErrors }
+  | { ok: false; errors: ComNumericErrors }
+
+/// Validate COM numeric edit strings without silently rewriting them.
+/// Baud must fit the backend u32; timeout may be 0 and must stay an exact
+/// JavaScript integer so the value sent to the backend is the value shown.
+export function validateComNumeric(baudRate: string, timeoutMs: string): ComNumericResult {
+  const errors: ComNumericErrors = {}
+  let baud_rate = 0
+  let timeout_ms = 0
+  const baud = baudRate.trim()
+  if (!baud) errors.baud_rate = 'baud_required'
+  else if (!/^[0-9]+$/.test(baud) || BigInt(baud) === 0n) errors.baud_rate = 'baud_integer'
+  else if (BigInt(baud) > 4294967295n) errors.baud_rate = 'baud_range'
+  else baud_rate = Number(baud)
+  const timeout = timeoutMs.trim()
+  if (!timeout) errors.timeout_ms = 'timeout_required'
+  else if (!/^[0-9]+$/.test(timeout)) errors.timeout_ms = 'timeout_integer'
+  else if (BigInt(timeout) > BigInt(Number.MAX_SAFE_INTEGER)) errors.timeout_ms = 'timeout_range'
+  else timeout_ms = Number(timeout)
+  return errors.baud_rate || errors.timeout_ms
+    ? { ok: false, errors }
+    : { ok: true, baud_rate, timeout_ms, errors }
+}
+
 export function serialSettingDifferences(required: LineSettings, current: LineSettings): (keyof LineSettings)[] {
   const fields: (keyof LineSettings)[] = ['baud_rate', 'data_bits', 'parity', 'stop_bits', 'flow_control', 'timeout_ms']
   return fields.filter(field => required[field] !== current[field])

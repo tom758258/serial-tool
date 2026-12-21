@@ -48,7 +48,8 @@ In Connection Setup, choose COM Port or TCP/IP using the transport tabs.
 - **Mode:** The Connection options gear controls one shared Live/Simulation mode for both transports. Live is the default mode on launch.
 - **Simulation:** Simulation uses deterministic `loopback-v1`, with no COM access, DNS lookup, or TCP socket; COM Port selection and TCP Host/Port are disabled but retain their values. TCP timeouts must remain valid in Simulation. Transmitted bytes loop back and are received as RX; Simulation generates no periodic RX of its own.
 - **Form values:** The COM and TCP form values are separately retained when switching tabs, but neither is saved across app restarts.
-- **Validation:** Numeric connection settings are validated on Connect.
+- **Validation:** COM Baud rate must be a positive integer up to 4,294,967,295 and COM Timeout (ms) a nonnegative integer (0 is allowed) that can be represented exactly; blank or invalid values show a message and disable Connect, and are not silently replaced. Other numeric connection settings are validated on Connect.
+- **Closing:** Closing the main window disconnects the session (including stopping Auto TX), closes Help, and exits, even if Help is open. Closing Help alone does not affect the connection.
 
 - **Locked controls:** Transport, connection settings and execution mode are locked while connecting, connected, running or disconnecting. Disconnect is available only while connected: while connecting or running a Sequence, wait for the operation to finish; while connected, disconnect first; while disconnecting, wait for it to complete; if already disconnected, switch directly.
 - **Connection options:** The gear remains available to view the options; it closes on a second click, outside click or Escape (which restores focus). Hiding options does not reset the mode.
@@ -122,6 +123,7 @@ Export writes a snapshot of the current Terminal history in one of three formats
 
 Raw exports contain no direction labels, separators, line endings, event boundaries, timestamps, or other metadata. Their default filenames include the local export time as `YYYYMMDD_HHmmss`.
 
+- **Menu:** The Export menu closes on a second click, an outside click, Escape (which restores focus to Export), selecting an item, switching views, or Clear View.
 - **Display independence:** Display Mode and Show TX only affect presentation and do not filter exports.
 - **Availability:** RX Raw is unavailable until at least one RX byte exists.
 - **History limits:** Clear View clears the current Terminal history, so cleared data is no longer available for any export. Entries evicted by the 5000-entry history limit are likewise unavailable. Starting a new connection also clears the Terminal history, so export anything you still need before reconnecting; if the connection attempt fails, the previous history is restored.

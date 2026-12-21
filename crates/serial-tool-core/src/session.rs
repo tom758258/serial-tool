@@ -71,12 +71,15 @@ impl<T: Transport> SerialSession<T> {
             let count = self
                 .transport
                 .read(&mut buffer[..read_size])
-                .map_err(|error| Self::map_read_error(error, self.rx.clone()))?;
+                .map_err(|error| Self::map_delimiter_read_error(error, self.rx.clone()))?;
             if count == 0 {
-                return Err(Error::ReadFailed(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "transport returned zero bytes",
-                )));
+                return Err(Self::map_delimiter_read_error(
+                    io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "transport returned zero bytes",
+                    ),
+                    self.rx.clone(),
+                ));
             }
             self.rx.extend_from_slice(&buffer[..count]);
         }
@@ -183,6 +186,20 @@ impl<T: Transport> SerialSession<T> {
     /// Does not touch the transport's pending RX or the normal read_until retry policy.
     pub fn discard_buffered_rx(&mut self) {
         self.rx.clear();
+    }
+
+    /// Delimiter reads keep accumulated RX as evidence on premature EOF.
+    /// Other failures keep their existing classification, and the buffered
+    /// bytes are not consumed here.
+    fn map_delimiter_read_error(error: io::Error, partial: Vec<u8>) -> Error {
+        if error.kind() == io::ErrorKind::UnexpectedEof && !partial.is_empty() {
+            Error::ReadFailedWithPartial {
+                source: error,
+                partial,
+            }
+        } else {
+            Self::map_read_error(error, partial)
+        }
     }
 
     fn map_read_error(error: io::Error, partial: Vec<u8>) -> Error {

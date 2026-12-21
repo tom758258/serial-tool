@@ -38,4 +38,10 @@ export const connection = {
   "connection.validation.port_integer": "TCP Port must be a positive integer.",
   "connection.validation.connect_integer": "Connect timeout (ms) must be a positive integer.",
   "connection.validation.io_integer": "I/O timeout (ms) must be a positive integer.",
+  "connection.validation.baud_required": "Enter a baud rate.",
+  "connection.validation.baud_integer": "Baud rate must be a positive integer.",
+  "connection.validation.baud_range": "Baud rate must be at most 4,294,967,295.",
+  "connection.validation.timeout_required": "Enter a timeout.",
+  "connection.validation.timeout_integer": "Timeout must be a nonnegative integer (0 is allowed).",
+  "connection.validation.timeout_range": "Timeout is too large to represent exactly.",
 } as const
