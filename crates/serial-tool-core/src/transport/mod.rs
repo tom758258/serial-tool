@@ -9,6 +9,13 @@ pub use tcp::TcpTransport;
 use std::{io, time::Duration};
 
 pub trait Transport {
+    /// Whether this transport is a TCP connection. Premature-EOF partial
+    /// RX evidence is limited to TCP; other transports keep the plain
+    /// read-failure classification.
+    fn is_tcp(&self) -> bool {
+        false
+    }
+
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize>;
 
     /// A bounded read for Idle Gap reception. Implementations must honor the timeout.

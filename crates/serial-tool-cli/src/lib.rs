@@ -15,6 +15,17 @@ mod sequence;
 mod sequence_result;
 mod terminal;
 mod worker;
+
+/// Write a diagnostic line to stderr, ignoring I/O errors. Diagnostics must
+/// never panic (for example when stdout and stderr share a closed pipe) or
+/// prevent the failure they describe from being recorded and cleaned up.
+#[macro_export]
+macro_rules! diag {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 use sequence::SequenceArgs;
 use worker::WorkerArgs;
 
@@ -176,6 +187,10 @@ pub(crate) enum DeviceTransport {
 }
 
 impl Transport for DeviceTransport {
+    fn is_tcp(&self) -> bool {
+        matches!(self, Self::Tcp(_))
+    }
+
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         match self {
             Self::Serial(t) => t.read(buffer),
@@ -639,7 +654,7 @@ impl Cli {
             Ok((value, text)) => {
                 let line = if machine { value.to_string() } else { text };
                 if let Err(error) = print_stdout_line(&line) {
-                    eprintln!("Cannot write result to stdout: {error}");
+                    crate::diag!("Cannot write result to stdout: {error}");
                     return 3;
                 }
                 0
@@ -650,12 +665,12 @@ impl Cli {
                     if let Err(write_error) =
                         print_stdout_line(&error_json(name, &error).to_string())
                     {
-                        eprintln!(
+                        crate::diag!(
                             "Cannot write error result to stdout: {write_error}; cause: {error}"
                         );
                     }
                 } else {
-                    eprintln!("{error}");
+                    crate::diag!("{error}");
                     if let CliError::SequenceExecution(failure) = &error
                         && let Some(progress) = &failure.file_transfer
                     {
@@ -663,9 +678,12 @@ impl Cli {
                             .file_bytes
                             .map(|bytes| bytes.to_string())
                             .unwrap_or_else(|| "unknown".to_owned());
-                        eprintln!(
+                        crate::diag!(
                             "File {} (step {}): size {} bytes; confirmed written {} bytes",
-                            progress.file_name, failure.step_id, size, progress.bytes_written
+                            progress.file_name,
+                            failure.step_id,
+                            size,
+                            progress.bytes_written
                         );
                     }
                 }

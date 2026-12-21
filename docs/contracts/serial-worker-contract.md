@@ -260,8 +260,9 @@ confirmed ordinary Receive or Query `Error::Timeout` keeps the existing
 `error.details.reason: "read_timeout"`; other errors do not use this reason.
 Partial RX supplied by Core appears as `partial_hex` and `partial_bytes`
 (including an empty value for a zero-byte read timeout, and the accumulated
-bytes when a delimiter Receive/Query reaches EOF early; that failure remains
-fatal `tcp_error` for TCP, without a `read_timeout` reason). For an ordinary
+bytes when a TCP delimiter Receive/Query reaches EOF early; that failure
+remains fatal `tcp_error`, without a `read_timeout` reason. Non-TCP
+delimiter EOF reports no partial fields). For an ordinary
 Worker Receive/Query with a multi-read completion mode, confirmed Read Timeout
 or ReadLimitExceeded consumes only the partial bytes already reported from
 the `SerialSession` internal RX buffer. Unreported trailing Session bytes and
@@ -430,7 +431,10 @@ on stderr, and exits `3`. A JSONL terminal or summary that cannot be
 delivered is not retried through the broken pipe, so consumers must not
 treat its absence as permission to resend. Once the stdout failure is
 known, later `error`, stream-ended, and summary events are not written to
-the broken pipe again. If `job_accepted` cannot be delivered after the job
+the broken pipe again. A Streaming RX output failure is recorded the same
+way immediately: new commands are rejected, a queued job does not start,
+and an in-progress send-file stops at its next chunk point without
+resending bytes already written. If `job_accepted` cannot be delivered after the job
 has been queued, the command returns HTTP `500` with `worker_job_id: null`
 and the job never starts, so no TX is sent; internally the job is still
 counted in the accepted and failed totals, and `last_job` records its

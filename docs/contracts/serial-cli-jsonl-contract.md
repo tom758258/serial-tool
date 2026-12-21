@@ -136,9 +136,10 @@ CLI argument/validation errors exit 2; runtime connect and I/O errors exit 3.
 - `error`: after machine handling starts, a validation or runtime failure
   contains `ok: false`, `command`, `message`, and `exit_code`. When Core
   supplies partial RX bytes, it also contains `partial_hex` and
-  `partial_bytes`. This includes a delimiter Query/Receive that reached EOF
-  after partial RX; the failure remains a read failure (exit `3`), not a
-  read timeout.
+  `partial_bytes`. This includes a TCP delimiter Query/Receive that reached
+  EOF after partial RX; the failure remains a read failure (exit `3`), not a
+  read timeout. Non-TCP delimiter EOF keeps the plain read-failure result
+  without partial fields.
   A `sequence run` StepRunner failure also includes the failing `step_id`,
   completed `step_results`, and completed logical `transcript`. A failed
   `send_file` additionally returns `file_name`, confirmed `bytes_written`,

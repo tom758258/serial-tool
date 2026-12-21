@@ -165,6 +165,66 @@ fn timeout_returns_partial_and_preserves_it_for_retry() {
 }
 
 #[test]
+fn eof_partial_rx_evidence_is_limited_to_tcp() {
+    struct EofTransport {
+        tcp: bool,
+        zero: bool,
+        sent: bool,
+    }
+    impl Transport for EofTransport {
+        fn is_tcp(&self) -> bool {
+            self.tcp
+        }
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if !self.sent {
+                self.sent = true;
+                buffer[0] = 0xff;
+                return Ok(1);
+            }
+            if self.zero {
+                Ok(0)
+            } else {
+                Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof"))
+            }
+        }
+        fn write_all(&mut self, _bytes: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    for zero in [true, false] {
+        // Non-TCP: plain ReadFailed, no partial, buffer retained.
+        let mut session = SerialSession::new(EofTransport {
+            tcp: false,
+            zero,
+            sent: false,
+        });
+        let error = session.read_until(b"\n", 5).unwrap_err();
+        assert!(matches!(error, Error::ReadFailed(_)), "{error:?}");
+        assert_eq!(error.partial(), None);
+        let mut buffer = [0; 1];
+        assert_eq!(session.read(&mut buffer).unwrap(), 1);
+        assert_eq!(buffer, [0xff]);
+        // TCP: partial evidence retained, buffer not consumed.
+        let mut session = SerialSession::new(EofTransport {
+            tcp: true,
+            zero,
+            sent: false,
+        });
+        let error = session.read_until(b"\n", 5).unwrap_err();
+        assert!(
+            matches!(&error, Error::ReadFailedWithPartial { partial, .. } if partial == &[0xff]),
+            "{error:?}"
+        );
+        let mut buffer = [0; 1];
+        assert_eq!(session.read(&mut buffer).unwrap(), 1);
+        assert_eq!(buffer, [0xff]);
+    }
+}
+
+#[test]
 fn max_bytes_stops_reading_and_reports_partial() {
     let mut session = SerialSession::new(SimulationTransport::with_rx_chunks([
         b"ABCDE".to_vec(),

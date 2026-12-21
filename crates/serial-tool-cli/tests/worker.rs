@@ -1644,6 +1644,54 @@ fn worker_stdout_broken_pipe_exits_without_panic_or_new_job() {
     let (code, _) = request(ready["stop_url"].as_str().unwrap(), "POST", "{}");
     assert_eq!(code, 200);
     assert_worker_output_failure_exit(&mut child, &ready);
+
+    // Stdout and stderr share one closed pipe: the diagnostic write also
+    // fails, but cleanup still completes with exit 3 instead of a panic.
+    #[cfg(unix)]
+    {
+        use std::os::{fd::OwnedFd, unix::net::UnixStream};
+        let (reader, writer) = UnixStream::pair().unwrap();
+        let mut child = binary()
+            .args([
+                "worker",
+                "--mode",
+                "simulate",
+                "--baud",
+                "115200",
+                "--simulation-profile-id",
+                "loopback-v1",
+                "--control-port",
+                "0",
+            ])
+            .stdout(Stdio::from(File::from(OwnedFd::from(
+                writer.try_clone().unwrap(),
+            ))))
+            .stderr(Stdio::from(File::from(OwnedFd::from(writer))))
+            .spawn()
+            .unwrap();
+        let mut stdout = BufReader::new(reader);
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        let ready: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(ready["event"], "ready");
+        drop(stdout);
+        let (code, _) = request(
+            ready["command_url"].as_str().unwrap(),
+            "POST",
+            &json!({"schema_version": 3, "command": "send", "arguments": {"tx_hex": "AA"}})
+                .to_string(),
+        );
+        assert_eq!(code, 500);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert_eq!(status.code(), Some(3));
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "worker did not exit");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 #[test]

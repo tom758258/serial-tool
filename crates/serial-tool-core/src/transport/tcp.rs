@@ -86,6 +86,10 @@ impl TcpTransport {
 }
 
 impl Transport for TcpTransport {
+    fn is_tcp(&self) -> bool {
+        true
+    }
+
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if buffer.is_empty() {
             return Ok(0);
