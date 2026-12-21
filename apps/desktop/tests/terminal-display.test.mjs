@@ -107,4 +107,15 @@ test('COM numeric validation keeps blank and boundary values explicit', () => {
   }
   assert.equal(validateComNumeric('115200', '9007199254740992').errors.timeout_ms, 'timeout_range')
   assert.equal(validateComNumeric('115200', '99999999999999999999999').errors.timeout_ms, 'timeout_range')
+  // Overlong input is range-checked by digit count, not BigInt conversion:
+  // many leading zeros stay valid, many significant digits are range errors.
+  const zeros = '0'.repeat(100000)
+  assert.deepEqual(validateComNumeric(`${zeros}115200`, `${zeros}0`),
+    { ok: true, baud_rate: 115200, timeout_ms: 0, errors: {} })
+  assert.equal(validateComNumeric('9'.repeat(100000), '1000').errors.baud_rate, 'baud_range')
+  assert.equal(validateComNumeric('115200', '9'.repeat(100000)).errors.timeout_ms, 'timeout_range')
+  assert.equal(validateComNumeric(`${zeros}4294967295`, '1000').ok, true)
+  assert.equal(validateComNumeric(`${zeros}4294967296`, '1000').errors.baud_rate, 'baud_range')
+  assert.equal(validateComNumeric('115200', `${zeros}9007199254740991`).ok, true)
+  assert.equal(validateComNumeric('115200', `${zeros}9007199254740992`).errors.timeout_ms, 'timeout_range')
 })

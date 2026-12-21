@@ -421,6 +421,7 @@ struct StreamState {
     active: bool,
     disconnected: bool,
     error: Option<String>,
+    output_failed: bool,
 }
 
 fn stream_event<W: Write>(
@@ -449,7 +450,9 @@ fn stream_event<W: Write>(
                 data["rx_hex"] = json!(hex(&bytes));
                 data["rx_bytes"] = json!(bytes.len());
                 if let Err(error) = try_emit(output, &data) {
+                    eprintln!("Worker output unavailable: {error}");
                     let mut current = control.state.lock().unwrap();
+                    current.output_failed = true;
                     current
                         .error
                         .get_or_insert_with(|| format!("RX output failed: {error}"));
@@ -555,7 +558,15 @@ fn mark_output_failure(state: &mut State, error: &io::Error) {
     state.fatal.get_or_insert(message);
 }
 
-fn fatal_stream(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: &State) -> i32 {
+fn fatal_stream<W: Write>(output: &Mutex<W>, run_id: &str, message: &str, state: &State) -> i32 {
+    // Stdout is already known to be unavailable and the failure was
+    // diagnosed on stderr when it was first detected; do not write the
+    // error or summary to the broken pipe again. A fatal error with
+    // stdout still available (for example a TCP fatal) is delivered
+    // normally below.
+    if state.output_error.is_some() {
+        return 3;
+    }
     let mut error = event("error", run_id);
     error["ok"] = json!(false);
     error["exit_code"] = json!(3);
@@ -809,21 +820,29 @@ impl WorkerArgs {
                     .error
                     .clone()
                     .unwrap_or_else(|| "Serial RX owner disconnected during startup".into());
+                let output_failed = current.output_failed;
                 current.disconnected = true;
                 control.changed.notify_all();
                 drop(current);
                 drop(sender);
                 let _ = runner.join();
                 let _ = runtime.disconnect();
-                let ended = {
-                    let worker = state.lock().unwrap();
-                    with_details(
+                let mut worker = state.lock().unwrap();
+                if output_failed {
+                    worker.output_error.get_or_insert_with(|| message.clone());
+                } else {
+                    let ended = with_details(
                         stream_status(&run_id, "ended", &worker, Some(&message)),
                         &details,
-                    )
-                };
-                let _ = try_emit(&output, &ended);
-                return fatal_stream(&output, &run_id, &message, &state.lock().unwrap());
+                    );
+                    if let Err(error) = try_emit(&output, &ended) {
+                        eprintln!("Worker output unavailable: {error}");
+                        worker
+                            .output_error
+                            .get_or_insert_with(|| format!("Stream end output failed: {error}"));
+                    }
+                }
+                return fatal_stream(&output, &run_id, &message, &worker);
             }
             if let Err(error) = try_emit(&output, &active) {
                 current.disconnected = true;
@@ -901,6 +920,16 @@ impl WorkerArgs {
             control_error = Some("runner internal failure".into());
         }
         if let Some((runtime, control)) = &streaming_runtime {
+            // Once stdout is known to be unavailable, stop RX events from
+            // writing to it again during cleanup, and skip the ended
+            // status below instead of retrying the broken pipe.
+            let output_known_failed = state.lock().unwrap().output_error.is_some()
+                || control.state.lock().unwrap().output_failed;
+            if output_known_failed {
+                let mut current = control.state.lock().unwrap();
+                current.disconnected = true;
+                control.changed.notify_all();
+            }
             if let Err(error) = runtime.disconnect() {
                 control_error.get_or_insert_with(|| error.to_string());
             }
@@ -908,18 +937,34 @@ impl WorkerArgs {
             if let Some(error) = &current.error {
                 control_error.get_or_insert_with(|| error.clone());
             }
+            let stream_output_failed = current.output_failed;
             current.active = false;
             control.changed.notify_all();
             drop(current);
-            let ended = {
-                let worker = state.lock().unwrap();
-                with_details(
-                    stream_status(&run_id, "ended", &worker, control_error.as_deref()),
-                    &details,
-                )
-            };
-            if let Err(error) = try_emit(&output, &ended) {
-                control_error.get_or_insert_with(|| format!("Stream end output failed: {error}"));
+            if stream_output_failed {
+                let mut worker = state.lock().unwrap();
+                if let Some(message) = &control_error {
+                    worker.output_error.get_or_insert_with(|| message.clone());
+                }
+            }
+            if !output_known_failed {
+                let ended = {
+                    let worker = state.lock().unwrap();
+                    with_details(
+                        stream_status(&run_id, "ended", &worker, control_error.as_deref()),
+                        &details,
+                    )
+                };
+                if let Err(error) = try_emit(&output, &ended) {
+                    eprintln!("Worker output unavailable: {error}");
+                    let message = format!("Stream end output failed: {error}");
+                    state
+                        .lock()
+                        .unwrap()
+                        .output_error
+                        .get_or_insert_with(|| message.clone());
+                    control_error.get_or_insert(message);
+                }
             }
         }
         let current = state.lock().unwrap();
@@ -929,6 +974,8 @@ impl WorkerArgs {
             } else {
                 fatal(&output, &run_id, &message, &current)
             }
+        } else if current.output_error.is_some() {
+            3
         } else if let Err(error) = try_emit(&output, &summary(&run_id, &current, true)) {
             eprintln!("Worker summary output unavailable: {error}");
             3
@@ -1686,6 +1733,57 @@ fn write_response(stream: &mut TcpStream, status: u16, value: &Value) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fatal_output_is_not_retried_after_known_stdout_failure() {
+        struct CountingWriter {
+            attempts: usize,
+            fail: bool,
+            bytes: Vec<u8>,
+        }
+        impl Write for CountingWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.attempts += 1;
+                if self.fail {
+                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"));
+                }
+                self.bytes.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let writer = |fail| {
+            Mutex::new(CountingWriter {
+                attempts: 0,
+                fail,
+                bytes: Vec::new(),
+            })
+        };
+
+        // Known stdout failure: neither the error nor the summary is
+        // written to the broken pipe again.
+        let mut known = State::new();
+        known.output_error = Some("Worker output unavailable: closed".into());
+        let output = writer(true);
+        assert_eq!(fatal_stream(&output, "run", "fatal", &known), 3);
+        assert_eq!(output.lock().unwrap().attempts, 0);
+
+        // Stdout still available (for example a TCP fatal): the error
+        // and failed summary are both delivered.
+        let output = writer(false);
+        assert_eq!(fatal_stream(&output, "run", "tcp fatal", &State::new()), 3);
+        let written = String::from_utf8(output.lock().unwrap().bytes.clone()).unwrap();
+        assert_eq!(written.lines().count(), 2, "{written}");
+        assert!(written.contains("\"event\":\"error\""), "{written}");
+        assert!(written.contains("\"event\":\"summary\""), "{written}");
+
+        // First discovery of the failure: one attempt, no summary retry.
+        let output = writer(true);
+        assert_eq!(fatal_stream(&output, "run", "fatal", &State::new()), 3);
+        assert_eq!(output.lock().unwrap().attempts, 1);
+    }
 
     #[test]
     fn ordinary_receive_and_query_support_new_completion_modes() {

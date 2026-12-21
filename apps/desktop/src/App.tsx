@@ -172,6 +172,13 @@ export default function App() {
     }
   }, [exportOpen])
 
+  // The Export toggle is disabled with an empty history, so an open menu
+  // must not survive history being cleared (for example by Connect via
+  // keyboard, where no outside pointerdown closes it first).
+  useEffect(() => {
+    if (!history.length) setExportOpen(false)
+  }, [history.length])
+
   async function refreshPorts() {
     try {
       setPorts(await invoke<Port[]>('list_serial_ports'))
@@ -243,6 +250,7 @@ export default function App() {
     }
     const previousHistory = history
     terminalFollowBottom.current = true
+    setExportOpen(false)
     setHistory([])
     try {
       await invoke(transport === 'serial' ? 'connect_serial' : 'connect_tcp', {
