@@ -618,13 +618,17 @@ fn query<T: Transport>(
     session.read_until(delimiter, max_bytes)
 }
 
-/// Write one result line to stdout without panicking when the downstream
-/// reader has already closed the pipe.
-fn print_stdout_line(line: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut stdout = std::io::stdout().lock();
-    writeln!(stdout, "{line}")?;
-    stdout.flush()
+/// Give stdout's line writer the complete line in one write_all call.
+/// Formatting directly into stdout can leave a failed record buffered
+/// for the process-exit flush, even after we report a delivery error.
+fn write_output_line(output: &mut impl std::io::Write, mut line: String) -> std::io::Result<()> {
+    line.push('\n');
+    output.write_all(line.as_bytes())?;
+    output.flush()
+}
+
+fn print_stdout_line(line: String) -> std::io::Result<()> {
+    write_output_line(&mut std::io::stdout().lock(), line)
 }
 
 impl Cli {
@@ -653,7 +657,7 @@ impl Cli {
         match self_.execute() {
             Ok((value, text)) => {
                 let line = if machine { value.to_string() } else { text };
-                if let Err(error) = print_stdout_line(&line) {
+                if let Err(error) = print_stdout_line(line) {
                     crate::diag!("Cannot write result to stdout: {error}");
                     return 3;
                 }
@@ -663,7 +667,7 @@ impl Cli {
                 let code = error.exit_code();
                 if machine {
                     if let Err(write_error) =
-                        print_stdout_line(&error_json(name, &error).to_string())
+                        print_stdout_line(error_json(name, &error).to_string())
                     {
                         crate::diag!(
                             "Cannot write error result to stdout: {write_error}; cause: {error}"

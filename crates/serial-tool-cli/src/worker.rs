@@ -565,8 +565,7 @@ fn common_error(category: &str, code: &str, message: &str) -> Value {
 
 fn try_emit<W: Write>(output: &Mutex<W>, value: &Value) -> io::Result<()> {
     let mut stdout = output.lock().expect("stdout lock poisoned");
-    writeln!(stdout, "{value}")?;
-    stdout.flush()
+    crate::write_output_line(&mut *stdout, value.to_string())
 }
 
 /// Record a stdout failure as fatal and stop accepting new work. Returns
@@ -1781,6 +1780,29 @@ fn write_response(stream: &mut TcpStream, status: u16, value: &Value) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_summary_is_not_flushed_when_stdout_recovers() {
+        // Model stdout's line buffering and the final flush at process exit.
+        // Allow either no delivery or a short prefix before the sink fills.
+        let value = summary("run", &State::new(), true);
+        for capacity in [0, 8] {
+            let mut prefix = [0; 8];
+            let mut recovered = [0; 1024];
+            let output = Mutex::new(io::LineWriter::new(&mut prefix[..capacity]));
+            let error = try_emit(&output, &value).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::WriteZero);
+            let mut writer = output.into_inner().unwrap();
+            *writer.get_mut() = &mut recovered[..];
+            writer.flush().unwrap();
+            assert_eq!(writer.get_ref().len(), 1024, "late summary bytes");
+            drop(writer);
+            assert_eq!(
+                &prefix[..capacity],
+                &value.to_string().as_bytes()[..capacity]
+            );
+        }
+    }
 
     #[test]
     fn fatal_output_is_not_retried_after_known_stdout_failure() {
