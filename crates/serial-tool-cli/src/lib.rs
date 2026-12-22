@@ -15,6 +15,17 @@ mod sequence;
 mod sequence_result;
 mod terminal;
 mod worker;
+
+/// Write a diagnostic line to stderr, ignoring I/O errors. Diagnostics must
+/// never panic (for example when stdout and stderr share a closed pipe) or
+/// prevent the failure they describe from being recorded and cleaned up.
+#[macro_export]
+macro_rules! diag {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 use sequence::SequenceArgs;
 use worker::WorkerArgs;
 
@@ -176,6 +187,10 @@ pub(crate) enum DeviceTransport {
 }
 
 impl Transport for DeviceTransport {
+    fn is_tcp(&self) -> bool {
+        matches!(self, Self::Tcp(_))
+    }
+
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         match self {
             Self::Serial(t) => t.read(buffer),
@@ -603,6 +618,19 @@ fn query<T: Transport>(
     session.read_until(delimiter, max_bytes)
 }
 
+/// Give stdout's line writer the complete line in one write_all call.
+/// Formatting directly into stdout can leave a failed record buffered
+/// for the process-exit flush, even after we report a delivery error.
+fn write_output_line(output: &mut impl std::io::Write, mut line: String) -> std::io::Result<()> {
+    line.push('\n');
+    output.write_all(line.as_bytes())?;
+    output.flush()
+}
+
+fn print_stdout_line(line: String) -> std::io::Result<()> {
+    write_output_line(&mut std::io::stdout().lock(), line)
+}
+
 impl Cli {
     pub fn run(self) -> i32 {
         let command = match self.command {
@@ -628,19 +656,25 @@ impl Cli {
         let machine = output.machine();
         match self_.execute() {
             Ok((value, text)) => {
-                if machine {
-                    println!("{value}");
-                } else {
-                    println!("{text}");
+                let line = if machine { value.to_string() } else { text };
+                if let Err(error) = print_stdout_line(line) {
+                    crate::diag!("Cannot write result to stdout: {error}");
+                    return 3;
                 }
                 0
             }
             Err(error) => {
                 let code = error.exit_code();
                 if machine {
-                    println!("{}", error_json(name, &error));
+                    if let Err(write_error) =
+                        print_stdout_line(error_json(name, &error).to_string())
+                    {
+                        crate::diag!(
+                            "Cannot write error result to stdout: {write_error}; cause: {error}"
+                        );
+                    }
                 } else {
-                    eprintln!("{error}");
+                    crate::diag!("{error}");
                     if let CliError::SequenceExecution(failure) = &error
                         && let Some(progress) = &failure.file_transfer
                     {
@@ -648,9 +682,12 @@ impl Cli {
                             .file_bytes
                             .map(|bytes| bytes.to_string())
                             .unwrap_or_else(|| "unknown".to_owned());
-                        eprintln!(
+                        crate::diag!(
                             "File {} (step {}): size {} bytes; confirmed written {} bytes",
-                            progress.file_name, failure.step_id, size, progress.bytes_written
+                            progress.file_name,
+                            failure.step_id,
+                            size,
+                            progress.bytes_written
                         );
                     }
                 }

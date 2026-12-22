@@ -593,7 +593,7 @@ fn handle_command(
             };
             let failed = matches!(&result, Err(RuntimeError::Sequence(error))
                 if matches!(error.as_ref(), RunError::Execution(failure)
-                    if matches!(failure.error, Error::ReadFailed(_) | Error::ReadAvailabilityFailed(_)
+                    if matches!(failure.error, Error::ReadFailed(_) | Error::ReadFailedWithPartial { .. } | Error::ReadAvailabilityFailed(_)
                         | Error::WriteFailed(_) | Error::FlushFailed(_))));
             if failed {
                 events(Event::ConnectionError {

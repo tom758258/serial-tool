@@ -178,15 +178,52 @@ fn desktop_event(event: CoreEvent) -> Event {
 #[derive(Default)]
 pub struct SessionManager {
     runtime: PersistentRuntime,
+    closing: std::sync::atomic::AtomicBool,
+    // Serializes connect against close cleanup so a connection cannot be
+    // created after the close path has disconnected the previous one.
+    connect_gate: std::sync::Mutex<()>,
 }
 
 impl SessionManager {
+    fn ensure_open(&self) -> Result<(), String> {
+        if self.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            Err("Application is closing".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Claim the one main-window close cleanup; later requests are ignored.
+    pub fn begin_close(&self) -> bool {
+        !self.closing.swap(true, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Disconnect for application exit. Not being connected is success, so
+    /// repeated or already-disconnected closes cannot get stuck.
+    pub fn disconnect_for_close(&self) -> Result<(), String> {
+        self.closing
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let _gate = self
+            .connect_gate
+            .lock()
+            .map_err(|error| error.to_string())?;
+        match self.runtime.disconnect() {
+            Ok(()) | Err(RuntimeError::Disconnected) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     pub fn connect(
         &self,
         mode: Mode,
         settings: SerialSettings,
         events: impl Fn(Event) + Send + 'static,
     ) -> Result<(), String> {
+        let _gate = self
+            .connect_gate
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.ensure_open()?;
         self.runtime
             .connect(mode, settings, move |event| events(desktop_event(event)))
             .map_err(|error| error.to_string())
@@ -198,12 +235,18 @@ impl SessionManager {
         settings: TcpSettings,
         events: impl Fn(Event) + Send + 'static,
     ) -> Result<(), String> {
+        let _gate = self
+            .connect_gate
+            .lock()
+            .map_err(|error| error.to_string())?;
+        self.ensure_open()?;
         self.runtime
             .connect_tcp(mode, settings, move |event| events(desktop_event(event)))
             .map_err(|error| error.to_string())
     }
 
     pub fn send(&self, bytes: Vec<u8>) -> Result<(), String> {
+        self.ensure_open()?;
         self.runtime.send(bytes).map_err(|error| error.to_string())
     }
 
@@ -212,6 +255,7 @@ impl SessionManager {
         bytes: Vec<u8>,
         interval: std::time::Duration,
     ) -> Result<(), String> {
+        self.ensure_open()?;
         self.runtime
             .start_periodic(bytes, interval)
             .map_err(|error| error.to_string())
@@ -224,6 +268,7 @@ impl SessionManager {
     }
 
     pub fn run(&self, sequence: Sequence) -> Result<RunResult, String> {
+        self.ensure_open()?;
         match self.runtime.run(sequence) {
             Ok(report) => Ok(RunResult::from_report(report, None)),
             Err(RuntimeError::Sequence(error)) => match *error {
@@ -591,5 +636,43 @@ mod tests {
         assert_eq!(next_data(&events), ("tx", vec![0xbb]));
         assert_eq!(next_data(&events), ("rx", vec![0xbb]));
         manager.disconnect().unwrap();
+    }
+
+    #[test]
+    fn close_cleanup_disconnects_once_and_rejects_new_work() {
+        let (manager, events) = connect();
+        manager
+            .start_periodic(b"OK".to_vec(), Duration::from_millis(40))
+            .unwrap();
+        assert!(manager.begin_close());
+        assert!(!manager.begin_close());
+        manager.disconnect_for_close().unwrap();
+        // Repeated cleanup after disconnect is not an error.
+        manager.disconnect_for_close().unwrap();
+        while let Ok(event) = events.try_recv() {
+            let _ = event;
+        }
+        assert!(manager.send(vec![1]).is_err());
+        assert!(
+            manager
+                .start_periodic(vec![1], Duration::from_millis(40))
+                .is_err()
+        );
+        let (sender, _events) = mpsc::channel();
+        assert!(
+            manager
+                .connect(Mode::Simulation, settings(), move |event| {
+                    let _ = sender.send(event);
+                })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn close_cleanup_without_connection_succeeds() {
+        let manager = SessionManager::default();
+        assert!(manager.begin_close());
+        manager.disconnect_for_close().unwrap();
+        manager.disconnect_for_close().unwrap();
     }
 }

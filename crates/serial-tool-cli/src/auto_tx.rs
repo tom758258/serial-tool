@@ -48,7 +48,7 @@ impl AutoTxArgs {
         let ((mode, settings), bytes, interval) = match plan {
             Ok(plan) => plan,
             Err(error) => {
-                eprintln!("{error}");
+                crate::diag!("{error}");
                 return error.exit_code();
             }
         };
@@ -57,14 +57,14 @@ impl AutoTxArgs {
         if let Err(error) = ctrlc::set_handler(move || {
             let _ = signals.send(Message::Stop);
         }) {
-            eprintln!("Cannot install Ctrl+C handler: {error}");
+            crate::diag!("Cannot install Ctrl+C handler: {error}");
             return 3;
         }
         let runtime = PersistentRuntime::default();
         if let Err(error) = connect_runtime(&runtime, mode, settings, move |event| {
             let _ = sender.send(Message::Event(event));
         }) {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             return 3;
         }
         self.run_connected(&runtime, &receiver, mode, bytes, interval)
@@ -82,7 +82,7 @@ impl AutoTxArgs {
         let hint = "Auto TX active; Ctrl+C stops and disconnects";
         let mut code = 0;
         if let Err(error) = runtime.start_periodic(bytes, interval) {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             code = 3;
         } else {
             loop {
@@ -110,13 +110,13 @@ impl AutoTxArgs {
         if let Err(error) = runtime.stop_periodic()
             && !matches!(error, RuntimeError::Disconnected)
         {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             code = 3;
         }
         if let Err(error) = runtime.disconnect()
             && !matches!(error, RuntimeError::Disconnected)
         {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             code = 3;
         }
         for message in receiver.try_iter() {

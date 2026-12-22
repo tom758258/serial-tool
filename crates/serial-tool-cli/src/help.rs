@@ -44,17 +44,23 @@ impl UserGuideArgs {
         let base = match user_cache_base() {
             Ok(path) => path,
             Err(error) => {
-                eprintln!("Cannot find offline Help cache location: {error}");
+                crate::diag!("Cannot find offline Help cache location: {error}");
                 return 3;
             }
         };
         match open_with(&base, self.lang, webbrowser::open) {
             Ok(()) => {
-                println!("Opened offline user guide in the default browser.");
+                if crate::print_stdout_line(
+                    "Opened offline user guide in the default browser.".into(),
+                )
+                .is_err()
+                {
+                    return 3;
+                }
                 0
             }
             Err(error) => {
-                eprintln!("Cannot open offline user guide: {error}");
+                crate::diag!("Cannot open offline user guide: {error}");
                 3
             }
         }

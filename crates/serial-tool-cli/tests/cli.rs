@@ -597,3 +597,71 @@ fn sequence_run_file_steps_keep_result_small_and_report_missing_files() {
     fs::remove_file(&data).unwrap();
     fs::remove_file(&sequence_path).unwrap();
 }
+
+#[test]
+fn stdout_broken_pipe_is_controlled_exit_not_panic() {
+    use std::process::Stdio;
+    let path =
+        std::env::temp_dir().join(format!("serial-cli-broken-pipe-{}.bin", std::process::id()));
+    std::fs::write(&path, vec![b'A'; 1024 * 1024]).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_serial-tool"))
+        .args([
+            "send",
+            "--port",
+            "COM_DOES_NOT_EXIST",
+            "--baud",
+            "115200",
+            "--file",
+            path.to_str().unwrap(),
+            "--dry-run",
+            "--json",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Close the read end while the large result is being written.
+    drop(child.stdout.take().unwrap());
+    let output = child.wait_with_output().unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Cannot write result to stdout"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn tcp_query_premature_eof_preserves_partial_rx() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let server = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut bytes = [0u8; 1];
+        socket.read_exact(&mut bytes).unwrap();
+        socket.write_all(b"PAR").unwrap();
+        socket.write_all(&[0x00, 0xff]).unwrap();
+        socket.write_all(b"TIAL").unwrap();
+        bytes
+    });
+    let output = run(&[
+        "query",
+        "--transport",
+        "tcp",
+        "--host",
+        "127.0.0.1",
+        "--tcp-port",
+        &port,
+        "--text",
+        "Q",
+        "--until-hex",
+        "0D0A",
+        "--json",
+    ]);
+    assert_eq!(server.join().unwrap(), [b'Q']);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let value = object(&output);
+    assert_eq!(value["ok"], false);
+    assert_eq!(value["partial_hex"], "50415200ff5449414c");
+    assert_eq!(value["partial_bytes"], 9);
+}

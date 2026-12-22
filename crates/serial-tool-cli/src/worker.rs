@@ -64,6 +64,7 @@ struct State {
     succeeded: u64,
     failed: u64,
     fatal: Option<String>,
+    output_error: Option<String>,
 }
 
 struct HttpContext<'a, W: Write> {
@@ -89,6 +90,7 @@ impl State {
             succeeded: 0,
             failed: 0,
             fatal: None,
+            output_error: None,
         }
     }
 }
@@ -419,6 +421,7 @@ struct StreamState {
     active: bool,
     disconnected: bool,
     error: Option<String>,
+    output_failed: bool,
 }
 
 fn stream_event<W: Write>(
@@ -426,6 +429,7 @@ fn stream_event<W: Write>(
     control: &StreamControl,
     output: &Mutex<W>,
     run_id: &str,
+    worker: &Mutex<State>,
 ) {
     match event {
         RuntimeEvent::Connected => {
@@ -441,17 +445,39 @@ fn stream_event<W: Write>(
             while !state.active && !state.disconnected && state.error.is_none() {
                 state = control.changed.wait(state).unwrap();
             }
-            if state.active && !state.disconnected && state.error.is_none() {
+            if state.active && !state.disconnected && state.error.is_none() && !state.output_failed
+            {
                 drop(state);
+                // Another entry point may have already recorded an output
+                // failure; do not write RX data to the known-bad pipe.
+                if worker.lock().unwrap().output_error.is_some() {
+                    let mut current = control.state.lock().unwrap();
+                    current.output_failed = true;
+                    current
+                        .error
+                        .get_or_insert_with(|| "RX output failed".to_string());
+                    control.changed.notify_all();
+                    return;
+                }
                 let mut data = event_json("rx", run_id);
                 data["rx_hex"] = json!(hex(&bytes));
                 data["rx_bytes"] = json!(bytes.len());
                 if let Err(error) = try_emit(output, &data) {
+                    // Record the shared failure before diagnosing it, so
+                    // admission, the runner, send-file chunking, status,
+                    // and cleanup all observe it immediately even when
+                    // stderr is also unavailable.
+                    let first = mark_output_failure(&mut worker.lock().unwrap(), &error);
                     let mut current = control.state.lock().unwrap();
+                    current.output_failed = true;
                     current
                         .error
                         .get_or_insert_with(|| format!("RX output failed: {error}"));
                     control.changed.notify_all();
+                    drop(current);
+                    if first {
+                        crate::diag!("Worker output unavailable: {error}");
+                    }
                 }
             }
         }
@@ -539,15 +565,32 @@ fn common_error(category: &str, code: &str, message: &str) -> Value {
 
 fn try_emit<W: Write>(output: &Mutex<W>, value: &Value) -> io::Result<()> {
     let mut stdout = output.lock().expect("stdout lock poisoned");
-    writeln!(stdout, "{value}")?;
-    stdout.flush()
+    crate::write_output_line(&mut *stdout, value.to_string())
 }
 
-fn emit<W: Write>(output: &Mutex<W>, value: &Value) {
-    try_emit(output, value).expect("stdout write failed");
+/// Record a stdout failure as fatal and stop accepting new work. Returns
+/// true only for the first failure, which is the only one diagnosed on
+/// stderr; later writes to the broken pipe are not retried as a reporting
+/// channel. Callers must record before diagnosing, and diagnostics use
+/// `crate::diag!` so a failing stderr cannot panic or lose this state.
+fn mark_output_failure(state: &mut State, error: &io::Error) -> bool {
+    state.stopping = true;
+    let message = format!("Worker output unavailable: {error}");
+    let first = state.output_error.is_none();
+    state.output_error.get_or_insert_with(|| message.clone());
+    state.fatal.get_or_insert(message);
+    first
 }
 
-fn fatal_stream(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: &State) -> i32 {
+fn fatal_stream<W: Write>(output: &Mutex<W>, run_id: &str, message: &str, state: &State) -> i32 {
+    // Stdout is already known to be unavailable and the failure was
+    // diagnosed on stderr when it was first detected; do not write the
+    // error or summary to the broken pipe again. A fatal error with
+    // stdout still available (for example a TCP fatal) is delivered
+    // normally below.
+    if state.output_error.is_some() {
+        return 3;
+    }
     let mut error = event("error", run_id);
     error["ok"] = json!(false);
     error["exit_code"] = json!(3);
@@ -556,30 +599,19 @@ fn fatal_stream(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: 
     error["fatal"] = json!(true);
     error["error"] = common_error("worker", "runtime_error", message);
     if let Err(write_error) = try_emit(output, &error) {
-        eprintln!("Worker output unavailable: {write_error}; cause: {message}");
+        crate::diag!("Worker output unavailable: {write_error}; cause: {message}");
         return 3;
     }
     let mut terminal = summary(run_id, state, false);
     terminal["fatal_error"] = error["error"].clone();
     if let Err(write_error) = try_emit(output, &terminal) {
-        eprintln!("Worker summary output unavailable: {write_error}; cause: {message}");
+        crate::diag!("Worker summary output unavailable: {write_error}; cause: {message}");
     }
     3
 }
 
 fn fatal(output: &Mutex<io::Stdout>, run_id: &str, message: &str, state: &State) -> i32 {
-    let mut error = event("error", run_id);
-    error["ok"] = json!(false);
-    error["exit_code"] = json!(3);
-    error["message"] = json!(message);
-    error["scope"] = json!("worker");
-    error["fatal"] = json!(true);
-    error["error"] = common_error("worker", "runtime_error", message);
-    emit(output, &error);
-    let mut summary = summary(run_id, state, false);
-    summary["fatal_error"] = error["error"].clone();
-    emit(output, &summary);
-    3
+    fatal_stream(output, run_id, message, state)
 }
 
 fn summary(run_id: &str, state: &State, ok: bool) -> Value {
@@ -629,10 +661,16 @@ impl WorkerArgs {
                 value["scope"] = json!("request");
                 value["fatal"] = json!(false);
                 value["error"] = common_error("validation", "validation_error", &error.to_string());
-                emit(&output, &value);
+                if let Err(write_error) = try_emit(&output, &value) {
+                    crate::diag!("Worker output unavailable: {write_error}; cause: {}", error);
+                }
                 return 2;
             }
         };
+        // Shared worker state exists before streaming starts so the RX
+        // owner records output failures where admission, the runner,
+        // send-file chunking, status, and cleanup can all observe them.
+        let state = Arc::new(Mutex::new(State::new()));
         let mut streaming_runtime = None;
         let session = if self.streaming {
             let runtime = Arc::new(PersistentRuntime::default());
@@ -640,12 +678,19 @@ impl WorkerArgs {
             let events_control = Arc::clone(&control);
             let events_output = Arc::clone(&output);
             let events_run_id = run_id.clone();
+            let events_state = Arc::clone(&state);
             let mode = match self.mode {
                 WorkerMode::Live => RuntimeMode::Live,
                 WorkerMode::Simulate => RuntimeMode::Simulation,
             };
             let on_event = move |event| {
-                stream_event(event, &events_control, &events_output, &events_run_id);
+                stream_event(
+                    event,
+                    &events_control,
+                    &events_output,
+                    &events_run_id,
+                    &events_state,
+                );
             };
             let periodic = self.simulation_profile_id.as_deref() == Some("periodic-rx-v1");
             let connected = match &settings {
@@ -721,7 +766,6 @@ impl WorkerArgs {
             WorkerMode::Live => "live",
             WorkerMode::Simulate => "simulate",
         };
-        let state = Arc::new(Mutex::new(State::new()));
         let (sender, receiver) = mpsc::channel::<Job>();
         let runner_state = Arc::clone(&state);
         let runner_output = Arc::clone(&output);
@@ -784,17 +828,26 @@ impl WorkerArgs {
         }
         if self.streaming {
             if let Err(error) = try_emit(&output, &ready) {
+                let first = mark_output_failure(&mut state.lock().unwrap(), &error);
                 if let Some((runtime, control)) = &streaming_runtime {
                     cancel_pending_stream(control);
                     drop(sender);
                     let _ = runner.join();
                     let _ = runtime.disconnect();
                 }
-                eprintln!("Serial Worker ready output failed: {error}");
+                if first {
+                    crate::diag!("Serial Worker ready output failed: {error}");
+                }
                 return 3;
             }
-        } else {
-            emit(&output, &ready);
+        } else if let Err(error) = try_emit(&output, &ready) {
+            let first = mark_output_failure(&mut state.lock().unwrap(), &error);
+            drop(sender);
+            let _ = runner.join();
+            if first {
+                crate::diag!("Serial Worker ready output failed: {error}");
+            }
+            return 3;
         }
         if let Some((runtime, control)) = &streaming_runtime {
             let active = {
@@ -807,30 +860,41 @@ impl WorkerArgs {
                     .error
                     .clone()
                     .unwrap_or_else(|| "Serial RX owner disconnected during startup".into());
+                let output_failed = current.output_failed;
                 current.disconnected = true;
                 control.changed.notify_all();
                 drop(current);
                 drop(sender);
                 let _ = runner.join();
                 let _ = runtime.disconnect();
-                let ended = {
-                    let worker = state.lock().unwrap();
-                    with_details(
+                let mut worker = state.lock().unwrap();
+                if output_failed {
+                    worker.output_error.get_or_insert_with(|| message.clone());
+                } else {
+                    let ended = with_details(
                         stream_status(&run_id, "ended", &worker, Some(&message)),
                         &details,
-                    )
-                };
-                let _ = try_emit(&output, &ended);
-                return fatal_stream(&output, &run_id, &message, &state.lock().unwrap());
+                    );
+                    if worker.output_error.is_none()
+                        && let Err(error) = try_emit(&output, &ended)
+                        && mark_output_failure(&mut worker, &error)
+                    {
+                        crate::diag!("Worker output unavailable: {error}");
+                    }
+                }
+                return fatal_stream(&output, &run_id, &message, &worker);
             }
             if let Err(error) = try_emit(&output, &active) {
                 current.disconnected = true;
                 control.changed.notify_all();
                 drop(current);
+                let first = mark_output_failure(&mut state.lock().unwrap(), &error);
                 drop(sender);
                 let _ = runner.join();
                 let _ = runtime.disconnect();
-                eprintln!("Serial Worker active status output failed: {error}");
+                if first {
+                    crate::diag!("Serial Worker active status output failed: {error}");
+                }
                 return 3;
             }
             current.active = true;
@@ -874,7 +938,7 @@ impl WorkerArgs {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     if let Err(error) = handle_http(&mut stream, &context) {
-                        eprintln!("HTTP request failed: {error}");
+                        crate::diag!("HTTP request failed: {error}");
                     }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
@@ -899,6 +963,16 @@ impl WorkerArgs {
             control_error = Some("runner internal failure".into());
         }
         if let Some((runtime, control)) = &streaming_runtime {
+            // Once stdout is known to be unavailable, stop RX events from
+            // writing to it again during cleanup, and skip the ended
+            // status below instead of retrying the broken pipe.
+            let output_known_failed = state.lock().unwrap().output_error.is_some()
+                || control.state.lock().unwrap().output_failed;
+            if output_known_failed {
+                let mut current = control.state.lock().unwrap();
+                current.disconnected = true;
+                control.changed.notify_all();
+            }
             if let Err(error) = runtime.disconnect() {
                 control_error.get_or_insert_with(|| error.to_string());
             }
@@ -906,18 +980,34 @@ impl WorkerArgs {
             if let Some(error) = &current.error {
                 control_error.get_or_insert_with(|| error.clone());
             }
+            let stream_output_failed = current.output_failed;
             current.active = false;
             control.changed.notify_all();
             drop(current);
-            let ended = {
-                let worker = state.lock().unwrap();
-                with_details(
-                    stream_status(&run_id, "ended", &worker, control_error.as_deref()),
-                    &details,
-                )
-            };
-            if let Err(error) = try_emit(&output, &ended) {
-                control_error.get_or_insert_with(|| format!("Stream end output failed: {error}"));
+            if stream_output_failed {
+                let mut worker = state.lock().unwrap();
+                if let Some(message) = &control_error {
+                    worker.output_error.get_or_insert_with(|| message.clone());
+                }
+            }
+            // Recheck after disconnect: an RX output failure during
+            // cleanup must not be retried by the ended status.
+            if !output_known_failed && state.lock().unwrap().output_error.is_none() {
+                let ended = {
+                    let worker = state.lock().unwrap();
+                    with_details(
+                        stream_status(&run_id, "ended", &worker, control_error.as_deref()),
+                        &details,
+                    )
+                };
+                if let Err(error) = try_emit(&output, &ended) {
+                    let first = mark_output_failure(&mut state.lock().unwrap(), &error);
+                    control_error
+                        .get_or_insert_with(|| format!("Stream end output failed: {error}"));
+                    if first {
+                        crate::diag!("Worker output unavailable: {error}");
+                    }
+                }
             }
         }
         let current = state.lock().unwrap();
@@ -927,8 +1017,12 @@ impl WorkerArgs {
             } else {
                 fatal(&output, &run_id, &message, &current)
             }
+        } else if current.output_error.is_some() {
+            3
+        } else if let Err(error) = try_emit(&output, &summary(&run_id, &current, true)) {
+            crate::diag!("Worker summary output unavailable: {error}");
+            3
         } else {
-            emit(&output, &summary(&run_id, &current, true));
             0
         }
     }
@@ -988,8 +1082,26 @@ fn run_jobs_with<W: Write>(
                 active.timestamp_utc = started["timestamp_utc"].as_str().unwrap().to_owned();
             }
         }
-        emit(&output, &started);
-        let result = execute_job(job.operation, &state);
+        // If stdout is already known to be unavailable, or job_started
+        // cannot be delivered, do not start the device operation.
+        let output_failure = {
+            let current = state.lock().unwrap();
+            current.output_error.clone()
+        };
+        let result = if let Some(message) = output_failure {
+            Err(WorkerOperationError::Runtime(message))
+        } else if let Err(error) = try_emit(&output, &started) {
+            let mut current = state.lock().unwrap();
+            let first = mark_output_failure(&mut current, &error);
+            let message = current.output_error.clone().unwrap();
+            drop(current);
+            if first {
+                crate::diag!("Worker output unavailable: {error}");
+            }
+            Err(WorkerOperationError::Runtime(message))
+        } else {
+            execute_job(job.operation, &state)
+        };
         let mut terminal = job_event("job_finished", &run_id, &job.identity);
         terminal["result"] = Value::Null;
         terminal["error"] = Value::Null;
@@ -1085,7 +1197,12 @@ fn run_jobs_with<W: Write>(
                 current.failed += 1;
             }
             current.last_job = Some(terminal.clone());
-            emit(&output, &terminal);
+            if current.output_error.is_none()
+                && let Err(error) = try_emit(&output, &terminal)
+                && mark_output_failure(&mut current, &error)
+            {
+                crate::diag!("Worker output unavailable: {error}");
+            }
             current.active = None;
             if current.fatal.is_some() {
                 break;
@@ -1098,7 +1215,10 @@ fn is_fatal_tcp_error(error: &WorkerOperationError) -> bool {
     fn fatal(error: &Error) -> bool {
         matches!(
             error,
-            Error::ReadFailed(_) | Error::WriteFailed(_) | Error::FlushFailed(_)
+            Error::ReadFailed(_)
+                | Error::ReadFailedWithPartial { .. }
+                | Error::WriteFailed(_)
+                | Error::FlushFailed(_)
         )
     }
     match error {
@@ -1238,6 +1358,14 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             });
             let mut accepted = job_event("job_accepted", run_id, &identity);
             accepted["status"] = json!("accepted");
+            // Queue first, then deliver job_accepted, holding the State
+            // lock throughout: an unavailable runner must not produce a
+            // job_accepted event with no terminal event, and the runner
+            // cannot start the job until this lock is released. If the
+            // delivery fails, the output failure is marked before
+            // unlocking, so the runner skips the device operation (no TX)
+            // and synthesizes the failed terminal count instead of
+            // writing to the broken pipe.
             if sender
                 .send(Job {
                     identity,
@@ -1247,6 +1375,10 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             {
                 current.active = None;
                 current.accepted -= 1;
+                current.stopping = true;
+                current
+                    .fatal
+                    .get_or_insert_with(|| "runner unavailable".to_string());
                 return write_response(
                     stream,
                     500,
@@ -1258,8 +1390,21 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
                     }),
                 );
             }
-            // The runner takes this State lock before emitting job_started.
-            emit(output, &accepted);
+            if let Err(error) = try_emit(output, &accepted) {
+                if mark_output_failure(&mut current, &error) {
+                    crate::diag!("Worker output unavailable: {error}");
+                }
+                return write_response(
+                    stream,
+                    500,
+                    &json!({
+                        "schema_version": 3, "run_id": run_id, "status": "error",
+                        "command": response["command"], "job_id": response["job_id"],
+                        "kind": "async_job", "worker_job_id": null,
+                        "error": common_error("worker", "runtime_error", "worker output unavailable"),
+                    }),
+                );
+            }
             drop(current);
             write_response(stream, 202, &response)
         }
@@ -1277,7 +1422,11 @@ fn handle_http<W: Write>(stream: &mut TcpStream, context: &HttpContext<'_, W>) -
             let mut current = state.lock().unwrap();
             if !current.stopping {
                 current.stopping = true;
-                emit(output, &event("stop_requested", run_id));
+                if let Err(error) = try_emit(output, &event("stop_requested", run_id))
+                    && mark_output_failure(&mut current, &error)
+                {
+                    crate::diag!("Worker output unavailable: {error}");
+                }
             }
             write_response(
                 stream,
@@ -1633,6 +1782,105 @@ mod tests {
     use super::*;
 
     #[test]
+    fn failed_summary_is_not_flushed_when_stdout_recovers() {
+        // Model stdout's line buffering and the final flush at process exit.
+        // Allow either no delivery or a short prefix before the sink fills.
+        let value = summary("run", &State::new(), true);
+        for capacity in [0, 8] {
+            let mut prefix = [0; 8];
+            let mut recovered = [0; 1024];
+            let output = Mutex::new(io::LineWriter::new(&mut prefix[..capacity]));
+            let error = try_emit(&output, &value).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::WriteZero);
+            let mut writer = output.into_inner().unwrap();
+            *writer.get_mut() = &mut recovered[..];
+            writer.flush().unwrap();
+            assert_eq!(writer.get_ref().len(), 1024, "late summary bytes");
+            drop(writer);
+            assert_eq!(
+                &prefix[..capacity],
+                &value.to_string().as_bytes()[..capacity]
+            );
+        }
+    }
+
+    #[test]
+    fn fatal_output_is_not_retried_after_known_stdout_failure() {
+        struct CountingWriter {
+            attempts: usize,
+            flush_attempts: usize,
+            fail: bool,
+            flush_fail: bool,
+            bytes: Vec<u8>,
+        }
+        impl Write for CountingWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.attempts += 1;
+                if self.fail {
+                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"));
+                }
+                self.bytes.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.flush_attempts += 1;
+                if self.flush_fail {
+                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"));
+                }
+                Ok(())
+            }
+        }
+        let writer = |fail| {
+            Mutex::new(CountingWriter {
+                attempts: 0,
+                flush_attempts: 0,
+                fail,
+                flush_fail: false,
+                bytes: Vec::new(),
+            })
+        };
+
+        // Known stdout failure: neither the error nor the summary is
+        // written to the broken pipe again.
+        let mut known = State::new();
+        known.output_error = Some("Worker output unavailable: closed".into());
+        let output = writer(true);
+        assert_eq!(fatal_stream(&output, "run", "fatal", &known), 3);
+        assert_eq!(output.lock().unwrap().attempts, 0);
+
+        // Stdout still available (for example a TCP fatal): the error
+        // and failed summary are both delivered.
+        let output = writer(false);
+        assert_eq!(fatal_stream(&output, "run", "tcp fatal", &State::new()), 3);
+        let written = String::from_utf8(output.lock().unwrap().bytes.clone()).unwrap();
+        assert_eq!(written.lines().count(), 2, "{written}");
+        assert!(written.contains("\"event\":\"error\""), "{written}");
+        assert!(written.contains("\"event\":\"summary\""), "{written}");
+
+        // First discovery of the failure: one attempt, no summary retry.
+        let output = writer(true);
+        assert_eq!(fatal_stream(&output, "run", "fatal", &State::new()), 3);
+        assert_eq!(output.lock().unwrap().attempts, 1);
+
+        // Flush-only failure is also a delivery failure: the error event
+        // is attempted once and the summary is not retried.
+        let output = Mutex::new(CountingWriter {
+            attempts: 0,
+            flush_attempts: 0,
+            fail: false,
+            flush_fail: true,
+            bytes: Vec::new(),
+        });
+        assert_eq!(fatal_stream(&output, "run", "fatal", &State::new()), 3);
+        let output = output.lock().unwrap();
+        assert!(output.attempts >= 1);
+        assert_eq!(output.flush_attempts, 1);
+        let written = String::from_utf8(output.bytes.clone()).unwrap();
+        assert_eq!(written.lines().count(), 1, "{written}");
+        assert!(written.contains("\"event\":\"error\""), "{written}");
+    }
+
+    #[test]
     fn ordinary_receive_and_query_support_new_completion_modes() {
         let state = Mutex::new(State::new());
         let mut fixed = SerialSession::new(SimulationTransport::with_rx_chunks([
@@ -1861,6 +2109,7 @@ mod tests {
         let (done, finished) = mpsc::sync_channel(1);
         let rx_control = Arc::clone(&control);
         let rx_output = Arc::clone(&output);
+        let rx_worker = Arc::new(Mutex::new(State::new()));
         let handle = thread::spawn(move || {
             stream_event(
                 RuntimeEvent::Data {
@@ -1870,6 +2119,7 @@ mod tests {
                 &rx_control,
                 &rx_output,
                 "test",
+                &rx_worker,
             );
             done.send(()).unwrap();
         });
@@ -1896,6 +2146,7 @@ mod tests {
         }
         let control = StreamControl::default();
         control.state.lock().unwrap().active = true;
+        let worker = Mutex::new(State::new());
         stream_event(
             RuntimeEvent::Data {
                 direction: Direction::Rx,
@@ -1904,9 +2155,18 @@ mod tests {
             &control,
             &Mutex::new(BrokenOutput),
             "test",
+            &worker,
         );
         let state = control.state.lock().unwrap();
         assert!(state.error.as_deref().unwrap().contains("RX output failed"));
+        assert!(state.output_failed);
+        // The shared worker state is marked immediately, so admission,
+        // the runner, send-file chunking, and status observe the failure
+        // without waiting for the control loop to synchronize it.
+        let worker = worker.lock().unwrap();
+        assert!(worker.stopping);
+        assert!(worker.output_error.is_some());
+        assert!(worker.fatal.is_some());
     }
 
     #[test]
@@ -2411,7 +2671,7 @@ mod tests {
             assert_eq!(current.accepted, 1);
             assert_eq!(current.failed, u64::from(stopped));
             assert_eq!(current.succeeded, u64::from(!stopped));
-            emit(&output, &summary("send-file-run", &current, true));
+            try_emit(&output, &summary("send-file-run", &current, true)).unwrap();
             let bytes = output.lock().unwrap();
             let events: Vec<Value> = std::str::from_utf8(&bytes)
                 .unwrap()

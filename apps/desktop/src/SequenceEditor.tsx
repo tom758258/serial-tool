@@ -18,6 +18,7 @@ type Props = {
   onRun: () => void
   onChooseFile: () => Promise<string | null>
   canRun: boolean
+  connectionSettingsValid: boolean
 }
 
 const kinds: Step['type'][] = ['send_text', 'send_bytes', 'send_file', 'wait', 'read', 'read_until', 'repeat']
@@ -159,7 +160,7 @@ export default function SequenceEditor(props: Props) {
 
   return <div className="sequence-editor">
     <div className="toolbar">
-      <button disabled={disabled} onClick={() => { setSelected(null); props.onNew() }}>{t('sequence.new')}</button>
+      <button disabled={disabled || !props.connectionSettingsValid} onClick={() => { setSelected(null); props.onNew() }}>{t('sequence.new')}</button>
       <button disabled={disabled} onClick={() => { setSelected(null); props.onLoad() }}>{t('sequence.load')}</button>
       <button disabled={disabled} onClick={props.onSave}>{t('sequence.save')}</button>
       <button disabled={disabled} onClick={props.onValidate}>{t('sequence.validate')}</button>
@@ -167,7 +168,7 @@ export default function SequenceEditor(props: Props) {
     </div>
     <div className="sequence-serial panel">
       <div className="section-heading"><h3>{t(serial ? 'sequence.required_serial' : 'sequence.required_tcp')}</h3>
-        <button disabled={disabled || draft.transport.type !== connectionTransport} onClick={() => edit(next => {
+        <button disabled={disabled || !props.connectionSettingsValid || draft.transport.type !== connectionTransport} onClick={() => edit(next => {
           if (next.transport.type === 'serial' && connectionTransport === 'serial') {
             next.transport.settings = {
               baud_rate: connection.baud_rate, data_bits: connection.data_bits,

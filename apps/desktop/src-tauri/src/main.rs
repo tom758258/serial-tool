@@ -440,6 +440,32 @@ fn main() {
     }
 
     if let Err(error) = tauri::Builder::default()
+        .on_window_event(|window, event| {
+            // Only the main window owns the session. Closing Help alone must
+            // not disturb a running connection or Auto TX.
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Keep the window (and process) alive until the session
+                // owner has stopped, so Help cannot keep Auto TX running.
+                api.prevent_close();
+                let manager = Arc::clone(&*window.state::<Arc<SessionManager>>());
+                if !manager.begin_close() {
+                    return;
+                }
+                let app = window.app_handle().clone();
+                std::thread::spawn(move || {
+                    if let Err(error) = manager.disconnect_for_close() {
+                        eprintln!("Serial Tool close cleanup failed: {error}");
+                    }
+                    if let Some(help) = app.get_webview_window("help") {
+                        let _ = help.close();
+                    }
+                    app.exit(0);
+                });
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(SessionManager::default()))
         .invoke_handler(tauri::generate_handler![

@@ -38,4 +38,10 @@ export const connection = {
   "connection.validation.port_integer": "TCP 埠號必須為正整數。",
   "connection.validation.connect_integer": "連線逾時（ms）必須為正整數。",
   "connection.validation.io_integer": "I/O 逾時（ms）必須為正整數。",
+  "connection.validation.baud_required": "請輸入鮑率。",
+  "connection.validation.baud_integer": "鮑率必須為正整數。",
+  "connection.validation.baud_range": "鮑率不得超過 4,294,967,295。",
+  "connection.validation.timeout_required": "請輸入逾時時間。",
+  "connection.validation.timeout_integer": "逾時時間必須為非負整數（可為 0）。",
+  "connection.validation.timeout_range": "逾時時間過大，無法精確表示。",
 } as const

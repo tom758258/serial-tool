@@ -234,7 +234,9 @@ Serial-specific `reason` set to `busy` or `stopping`. Invalid requests return
 HTTP `400`, `status: "error"`, and Common Error category `validation`, code
 `validation_error`. Runner handling failures use HTTP `500`, category
 `worker`, code `runtime_error`. Rejections and errors have
-`worker_job_id: null`; they create no job. A safely identifiable string
+`worker_job_id: null`; they create no job, except for the stdout
+delivery failure described under Runtime JSONL, where the queued job is
+counted but never started. A safely identifiable string
 `command` or `job_id` is echoed, otherwise null; `kind` is null when unknown.
 Common Error always contains `category`, `code`, non-empty `message`, and an
 object `details`. Never automatically retry a command with possible serial
@@ -257,7 +259,10 @@ confirmed ordinary Receive or Query `Error::Timeout` keeps the existing
 `serial_error` / `tcp_error` code and adds
 `error.details.reason: "read_timeout"`; other errors do not use this reason.
 Partial RX supplied by Core appears as `partial_hex` and `partial_bytes`
-(including an empty value for a zero-byte read timeout). For an ordinary
+(including an empty value for a zero-byte read timeout, and the accumulated
+bytes when a TCP delimiter Receive/Query reaches EOF early; that failure
+remains fatal `tcp_error`, without a `read_timeout` reason. Non-TCP
+delimiter EOF reports no partial fields). For an ordinary
 Worker Receive/Query with a multi-read completion mode, confirmed Read Timeout
 or ReadLimitExceeded consumes only the partial bytes already reported from
 the `SerialSession` internal RX buffer. Unreported trailing Session bytes and
@@ -417,6 +422,26 @@ validation errors have `scope: "request"`, `fatal: false`, category
 `validation`, and exit `2`. Fatal Worker errors have `scope: "worker"`,
 `fatal: true`, category `worker`, and code `runtime_error`; they emit a failed
 summary and exit `3`. Early failures may omit `ready`.
+
+If Worker stdout becomes unavailable (for example, the reader closed the
+pipe), the Worker does not panic: it stops accepting new jobs, does not start
+a job whose `job_accepted`/`job_started` event could not be delivered, does
+not resend TX, releases the Session and control port, reports a diagnostic
+on stderr, and exits `3`. A JSONL terminal or summary that cannot be
+delivered is not retried through the broken pipe, so consumers must not
+treat its absence as permission to resend. Once the stdout failure is
+known, later `error`, stream-ended, and summary events are not written to
+the broken pipe again. A Streaming RX output failure is recorded the same
+way immediately: new commands are rejected, a queued job does not start,
+and an in-progress send-file stops at its next chunk point without
+resending bytes already written. If `job_accepted` cannot be delivered after the job
+has been queued, the command returns HTTP `500` with `worker_job_id: null`
+and the job never starts, so no TX is sent; internally the job is still
+counted in the accepted and failed totals, and `last_job` records its
+synthesized failed terminal, keeping the counts consistent. This is the
+exception to the rule above that error responses create no job. A startup
+validation error that cannot be delivered is the other exception: it
+retains exit `2` instead of `3`.
 
 Summary reports `ok`, `fatal_error` (Common Error or null), intended `exit_code`,
 and accepted, succeeded, and failed counts. Ordinary job failure does not make

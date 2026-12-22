@@ -94,11 +94,19 @@
 <li>
 <p><strong>模式：</strong> 連線設定的齒輪控制 COM 與 TCP <strong>共用的</strong>執行模式（Execution mode）：實機／模擬；啟動時預設為實機。</p>
 </li>
-<li><strong>模擬：</strong> 模擬為確定性的 <code>loopback-v1</code>，不開實體 COM、DNS 或 TCP Socket。COM 埠選擇／TCP 主機與埠號在模擬時停用，但原值會保留；TCP 逾時仍須有效。傳送的位元組會迴送並以 RX 接收；模擬本身不產生週期 RX。</li>
-</ul>
-<p>切換 COM／TCP 分頁會各自保留此次執行期間的輸入值，<strong>關閉程式後不保存連線設定</strong>。按「連線（Connect）」時會驗證數值設定。</p>
-<ul>
-<li><strong>鎖定設定：</strong> 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式。只有已連線狀態可按「中斷連線（Disconnect）」。若正在連線或執行序列，請等待操作結束；若仍為已連線，先中斷連線，若已未連線則可直接切換。中斷連線中須等待完成。</li>
+<li>
+<p><strong>模擬：</strong> 模擬為確定性的 <code>loopback-v1</code>，不開實體 COM、DNS 或 TCP Socket。COM 埠選擇／TCP 主機與埠號在模擬時停用，但原值會保留；TCP 逾時仍須有效。傳送的位元組會迴送並以 RX 接收；模擬本身不產生週期 RX。</p>
+</li>
+<li>
+<p><strong>表單值：</strong> 切換 COM／TCP 分頁會各自保留此次執行期間的輸入值，<strong>關閉程式後不保存連線設定</strong>。</p>
+</li>
+<li><strong>驗證：</strong> COM 鮑率必須為不超過 4,294,967,295 的正整數，COM 逾時（ms）必須為可精確表示的非負整數（可為 0）；空白或非法值會顯示提示並停用「連線（Connect）」，不會被靜默取代。其他數值設定在按「連線（Connect）」時驗證。</li>
+<li>
+<p><strong>關閉程式：</strong> 關閉主視窗會中斷連線（包含停止 Auto TX）、關閉說明視窗並結束程式，即使說明視窗仍開啟也一樣。只關閉說明視窗不影響連線。</p>
+</li>
+<li>
+<p><strong>鎖定設定：</strong> 連線中（Connecting…）、已連線（Connected）、執行中（Running…）、中斷連線中（Disconnecting…）時鎖定傳輸、設定及模式。只有已連線狀態可按「中斷連線（Disconnect）」。若正在連線或執行序列，請等待操作結束；若仍為已連線，先中斷連線，若已未連線則可直接切換。中斷連線中須等待完成。</p>
+</li>
 <li><strong>連線選項（Connection options）：</strong> 齒輪選項可再按一次、點外側或按 Escape 收合（Escape 恢復焦點）；收合不會清除模式。</li>
 <li><strong>狀態及 RX：</strong> 畫面頂端顯示 COM／TCP、模式及連線狀態；連線後兩種傳輸都自動持續接收 RX。</li>
 </ul>
@@ -226,6 +234,7 @@
 </table>
 <ul>
 <li><strong>原始資料格式：</strong> 原始資料匯出不保留方向標籤、分隔符號、換行、事件邊界、時間戳記或其他中繼資料。預設檔名帶本機時間 <code>YYYYMMDD_HHmmss</code>。</li>
+<li><strong>選單收合：</strong> 「匯出（Export）」選單可再按一次、點外側、按 Escape（焦點回到 Export）、選擇項目、切換頁籤或清除畫面時收合。</li>
 <li>
 <p><strong>顯示與可用性：</strong> 顯示模式或「顯示 TX」只影響畫面，不影響匯出；收到至少一個 RX 位元組才能使用 RX 原始資料匯出。</p>
 </li>

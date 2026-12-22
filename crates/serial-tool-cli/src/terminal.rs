@@ -126,7 +126,7 @@ impl TerminalArgs {
         let (mode, settings) = match self.connection.settings() {
             Ok(settings) => settings,
             Err(error) => {
-                eprintln!("{error}");
+                crate::diag!("{error}");
                 return error.exit_code();
             }
         };
@@ -135,7 +135,7 @@ impl TerminalArgs {
         if let Err(error) = ctrlc::set_handler(move || {
             let _ = signals.send(Message::Stop);
         }) {
-            eprintln!("Cannot install Ctrl+C handler: {error}");
+            crate::diag!("Cannot install Ctrl+C handler: {error}");
             return 3;
         }
         let runtime = PersistentRuntime::default();
@@ -143,7 +143,7 @@ impl TerminalArgs {
         if let Err(error) = connect_runtime(&runtime, mode, settings, move |event| {
             let _ = events.send(Message::Event(event));
         }) {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             return 3;
         }
         let input = thread::Builder::new()
@@ -171,7 +171,7 @@ impl TerminalArgs {
                 }
             });
         if let Err(error) = input {
-            eprintln!("Cannot read stdin: {error}");
+            crate::diag!("Cannot read stdin: {error}");
             let _ = runtime.disconnect();
             return 3;
         }
@@ -203,16 +203,16 @@ impl TerminalArgs {
                     match tx_bytes(&line, self.tx_format, self.line_ending) {
                         Ok(bytes) => {
                             if let Err(error) = runtime.send(bytes) {
-                                eprintln!("{error}");
+                                crate::diag!("{error}");
                                 code = 3;
                                 break;
                             }
                         }
-                        Err(error) => eprintln!("Invalid input: {error}"),
+                        Err(error) => crate::diag!("Invalid input: {error}"),
                     }
                 }
                 Some(Message::Input(Err(error))) => {
-                    eprintln!("stdin error: {error}");
+                    crate::diag!("stdin error: {error}");
                     code = 3;
                     break;
                 }
@@ -234,7 +234,7 @@ impl TerminalArgs {
             }
         }
         if let Err(error) = runtime.disconnect() {
-            eprintln!("{error}");
+            crate::diag!("{error}");
             code = 3;
         }
         for message in receiver.try_iter() {
@@ -273,7 +273,7 @@ impl EventDisplay {
         ) {
             Ok(healthy) => healthy,
             Err(error) => {
-                eprintln!("output error: {error}");
+                crate::diag!("output error: {error}");
                 false
             }
         }

@@ -172,6 +172,8 @@ fn request(url: &str, method: &str, body: &str) -> (u16, Value) {
                 &value["error"],
                 if status == 409 {
                     "admission"
+                } else if status >= 500 {
+                    "worker"
                 } else {
                     "validation"
                 },
@@ -1554,4 +1556,186 @@ fn sequence_file_steps_report_summaries_and_missing_file_progress() {
     assert_eq!(failed["transcript"], json!([]));
     assert!(child.try_wait().unwrap().is_none());
     stop(&mut child, &receiver, &ready, "");
+}
+
+fn spawn_raw_worker(extra: &[&str]) -> (Child, BufReader<std::process::ChildStdout>, Value) {
+    let mut child = binary()
+        .args([
+            "worker",
+            "--mode",
+            "simulate",
+            "--baud",
+            "115200",
+            "--simulation-profile-id",
+            "loopback-v1",
+            "--control-port",
+            "0",
+        ])
+        .args(extra)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let ready: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(ready["event"], "ready");
+    if extra.contains(&"--streaming") {
+        line.clear();
+        stdout.read_line(&mut line).unwrap();
+        let active: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(active["stream"]["state"], "active");
+    }
+    (child, stdout, ready)
+}
+
+fn assert_worker_output_failure_exit(child: &mut Child, ready: &Value) {
+    assert_eq!(child.wait().unwrap().code(), Some(3));
+    let mut stderr = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    assert!(stderr.contains("output"), "{stderr}");
+    // The control port is released for reuse.
+    let url = ready["command_url"].as_str().unwrap();
+    let address = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap();
+    TcpListener::bind(address).unwrap();
+}
+
+#[test]
+fn worker_stdout_broken_pipe_exits_without_panic_or_new_job() {
+    // Ordinary idle: the next command discovers the broken pipe at
+    // job_accepted; the queued job must not start the device operation.
+    let (mut child, stdout, ready) = spawn_raw_worker(&[]);
+    drop(stdout);
+    let (code, response) = request(
+        ready["command_url"].as_str().unwrap(),
+        "POST",
+        &json!({"schema_version": 3, "command": "send", "arguments": {"tx_hex": "AA"}}).to_string(),
+    );
+    assert_eq!(code, 500, "{response}");
+    assert_worker_output_failure_exit(&mut child, &ready);
+
+    // Streaming idle: same controlled cleanup, releasing the runtime.
+    let (mut child, stdout, ready) = spawn_raw_worker(&["--streaming"]);
+    drop(stdout);
+    let (code, _) = request(
+        ready["command_url"].as_str().unwrap(),
+        "POST",
+        &json!({"schema_version": 3, "command": "send", "arguments": {"tx_hex": "AA"}}).to_string(),
+    );
+    assert_eq!(code, 500);
+    assert_worker_output_failure_exit(&mut child, &ready);
+
+    // Stop after the pipe breaks: stop is still acknowledged over HTTP and
+    // the worker exits instead of panicking on stop_requested/summary.
+    let (mut child, stdout, ready) = spawn_raw_worker(&[]);
+    drop(stdout);
+    let (code, _) = request(ready["stop_url"].as_str().unwrap(), "POST", "{}");
+    assert_eq!(code, 200);
+    assert_worker_output_failure_exit(&mut child, &ready);
+
+    // Stdout and stderr share one closed pipe: the diagnostic write also
+    // fails, but cleanup still completes with exit 3 instead of a panic.
+    #[cfg(unix)]
+    {
+        use std::os::{fd::OwnedFd, unix::net::UnixStream};
+        let (reader, writer) = UnixStream::pair().unwrap();
+        let mut child = binary()
+            .args([
+                "worker",
+                "--mode",
+                "simulate",
+                "--baud",
+                "115200",
+                "--simulation-profile-id",
+                "loopback-v1",
+                "--control-port",
+                "0",
+            ])
+            .stdout(Stdio::from(File::from(OwnedFd::from(
+                writer.try_clone().unwrap(),
+            ))))
+            .stderr(Stdio::from(File::from(OwnedFd::from(writer))))
+            .spawn()
+            .unwrap();
+        let mut stdout = BufReader::new(reader);
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        let ready: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(ready["event"], "ready");
+        drop(stdout);
+        let (code, _) = request(
+            ready["command_url"].as_str().unwrap(),
+            "POST",
+            &json!({"schema_version": 3, "command": "send", "arguments": {"tx_hex": "AA"}})
+                .to_string(),
+        );
+        assert_eq!(code, 500);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert_eq!(status.code(), Some(3));
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "worker did not exit");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[test]
+fn tcp_worker_query_premature_eof_preserves_partial_rx() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let server = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut bytes = [0u8; 1];
+        socket.read_exact(&mut bytes).unwrap();
+        socket.write_all(b"PARTIAL").unwrap();
+        bytes
+    });
+    let (mut child, receiver, ready) = spawn_tcp(&[
+        "--mode",
+        "live",
+        "--host",
+        "127.0.0.1",
+        "--tcp-port",
+        &port,
+        "--io-timeout-ms",
+        "1000",
+        "--control-port",
+        "0",
+    ]);
+    let (code, _) = tcp_command(
+        &ready,
+        "query",
+        json!({"tx_hex": "51", "delimiter_hex": "0D0A", "max_bytes": 16}),
+    );
+    assert_eq!(code, 202);
+    let terminal = wait_terminal(&receiver, ready["run_id"].as_str().unwrap());
+    assert_eq!(server.join().unwrap(), [b'Q']);
+    assert_eq!(terminal["ok"], false);
+    assert_eq!(terminal["error"]["code"], "tcp_error");
+    assert!(terminal["error"]["details"].get("reason").is_none());
+    assert_eq!(terminal["partial_hex"], "5041525449414c");
+    assert_eq!(terminal["partial_bytes"], 7);
+    let mut summary = None;
+    while let Ok(event) = receiver.recv_timeout(Duration::from_secs(5)) {
+        if event["event"] == "summary" {
+            summary = Some(event);
+        }
+    }
+    assert_eq!(summary.unwrap()["ok"], false);
+    assert_eq!(child.wait().unwrap().code(), Some(3));
 }

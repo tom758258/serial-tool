@@ -18,6 +18,12 @@ pub enum Error {
         source: io::Error,
     },
     ReadFailed(io::Error),
+    /// A delimiter read hit EOF after accumulating partial RX. The partial
+    /// bytes are evidence only; the failure remains a read failure.
+    ReadFailedWithPartial {
+        source: io::Error,
+        partial: Vec<u8>,
+    },
     ReadAvailabilityFailed(serialport::Error),
     WriteFailed(io::Error),
     FlushFailed(io::Error),
@@ -33,7 +39,9 @@ pub enum Error {
 impl Error {
     pub fn partial(&self) -> Option<&[u8]> {
         match self {
-            Self::Timeout { partial } | Self::ReadLimitExceeded { partial, .. } => Some(partial),
+            Self::Timeout { partial }
+            | Self::ReadLimitExceeded { partial, .. }
+            | Self::ReadFailedWithPartial { partial, .. } => Some(partial),
             _ => None,
         }
     }
@@ -62,7 +70,9 @@ impl fmt::Display for Error {
                 write!(f, "Cannot connect to TCP {host}:{port}: {source}")
             }
             Self::FileFailed { path, source } => write!(f, "file {path}: {source}"),
-            Self::ReadFailed(error) => write!(f, "read failed: {error}"),
+            Self::ReadFailed(error) | Self::ReadFailedWithPartial { source: error, .. } => {
+                write!(f, "read failed: {error}")
+            }
             Self::ReadAvailabilityFailed(error) => write!(f, "read availability failed: {error}"),
             Self::WriteFailed(error) => write!(f, "write failed: {error}"),
             Self::FlushFailed(error) => write!(f, "flush failed: {error}"),
@@ -82,9 +92,10 @@ impl error::Error for Error {
             Self::ReadAvailabilityFailed(error) => Some(error),
             Self::TcpConnectFailed { source, .. } => Some(source),
             Self::FileFailed { source, .. } => Some(source),
-            Self::ReadFailed(error) | Self::WriteFailed(error) | Self::FlushFailed(error) => {
-                Some(error)
-            }
+            Self::ReadFailed(error)
+            | Self::ReadFailedWithPartial { source: error, .. }
+            | Self::WriteFailed(error)
+            | Self::FlushFailed(error) => Some(error),
             _ => None,
         }
     }
