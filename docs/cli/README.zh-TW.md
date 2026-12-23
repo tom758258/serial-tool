@@ -255,7 +255,7 @@ serial-tool auto-tx --transport tcp --mode live --host 127.0.0.1 --tcp-port 5025
 - **選項：** 接受 Terminal 的連線設定、`--rx-display` 與 `--tx-display`。
 - **Payload：** 從 `--text`、`--hex`、`--file` 擇一，內容不可為空。Text／Hex 遵守與 `send` 相同的原始位元組規則。
 - **檔案 Snapshot：** 檔案在連線前讀取一次，執行期間檔案修改不影響當次內容。
-- **排程：** `--interval-ms` 必須是正整數；第一次立即傳送，後續間隔從上一筆 Send／Flush 完成後開始，不補發錯過的週期。
+- **排程：** `--interval-ms` 為必填正整數，以毫秒為單位；第一次立即傳送，後續間隔從上一筆 Send／Flush 完成後開始，不補發錯過的週期。
 - **停止與錯誤：** Ctrl+C 停止週期性 TX 並中斷連線。連線／I/O 失敗會清理連線並使用 Exit Code 3；Auto TX 無互動式標準輸入、Dry-run 或 JSON／JSONL 合約。
 
 ## 序列操作
@@ -397,7 +397,9 @@ serial-tool worker --mode simulate --baud 115200 --simulation-profile-id periodi
 | Worker HTTP 與 Runtime JSONL | `schema_version: 3` | Common v3-only，單一 Run ID、事件與 Endpoint |
 | Sequence 檔案 | `sequence_version: 1` | 獨立持久格式 |
 
-除靜態 Manifest 外，機器結果包含 Event/Schema、UTC Timestamp 與 `ok`；Serial 單次保留原欄位與 Port，TCP 加 Transport 及 Settings。TX/RX 使用無分隔的小寫 Hex 與位元組數。Sequence Result 為已完成 Step 及邏輯 Transcript，非線路擷取。見 [CLI JSON / JSONL Contract](../contracts/serial-cli-jsonl-contract.md)。
+Manifest 以外的單次 JSON／JSONL 結果物件包含 `event`、`schema_version: 2`、UTC `timestamp_utc` 與 `ok`；Serial 單次保留原欄位與 Port，TCP 加 Transport 及 Settings。TX/RX 使用無分隔的小寫 Hex 與位元組數。Sequence Result 為已完成 Step 及邏輯 Transcript，非線路擷取。見 [CLI JSON / JSONL Contract](../contracts/serial-cli-jsonl-contract.md)。
+
+Worker JSONL Runtime Event 使用 `event`、`schema_version: 3`、`timestamp_utc` 與 `run_id`。Worker HTTP 回應使用 Schema 3，欄位依 Endpoint 而異：`GET /status` 包含觀察時間戳記，Command 與 Stop 回應則無 Runtime Event 或時間戳記。Worker JSONL 的 `job_finished`、`summary` 及 Serial 的結構化 `error` 包含 `ok`，並非每個事件都包含；HTTP Status 回應可包含具有自身 `ok` 的工作終態快照。見 [Serial Worker Contract](../contracts/serial-worker-contract.md)。
 
 | 人工呈現 | 適用 |
 | --- | --- |

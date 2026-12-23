@@ -447,7 +447,9 @@ The Orchestrator consumes the Manifest, Ready endpoints, job result and shutdown
 | Worker HTTP and runtime JSONL | `schema_version: 3` | Common v3-only; one run ID, events plus endpoints |
 | Sequence file | `sequence_version: 1` | Independent persistent format |
 
-Machine result fields include event/schema, UTC timestamp and `ok` except static Manifest; serial one-shot retains original key set/port, TCP adds transport and settings. TX/RX use separator-free lowercase hex and byte counts. Sequence results use completed step results and logical transcript only, not a wire capture. See [CLI JSON / JSONL Contract](../contracts/serial-cli-jsonl-contract.md).
+Non-Manifest one-shot JSON/JSONL result objects use `event`, `schema_version: 2`, UTC `timestamp_utc` and `ok`; Serial one-shot retains the original key set/port, TCP adds transport and settings. TX/RX use separator-free lowercase hex and byte counts. Sequence results use completed step results and logical transcript only, not a wire capture. See [CLI JSON / JSONL Contract](../contracts/serial-cli-jsonl-contract.md).
+
+Worker JSONL runtime events use `event`, `schema_version: 3`, `timestamp_utc` and `run_id`. Worker HTTP responses use schema 3 with endpoint-specific fields: `GET /status` includes an observation timestamp, while command and stop responses have no runtime event or timestamp. In Worker JSONL, `ok` is included in `job_finished`, `summary` and Serial's structured `error`, not every event; the HTTP status response can carry a terminal snapshot with its own `ok`. See the [Serial Worker Contract](../contracts/serial-worker-contract.md).
 
 | Human presentation | Applies |
 | --- | --- |
