@@ -113,7 +113,7 @@ Routine development uses the existing Linux/Windows Rust and Desktop CI. Tests r
 
 **Building:** after the tests pass, `build-all.ps1` builds the two release EXEs once into `dist/windows-x64/`, and acceptance stages them into the release ZIP.
 
-**After packaging,** acceptance verifies the ZIP contents and exercises the extracted CLI and a Worker loopback query through a clean shutdown. The workflow verifies the report and the SHA-256 hashes of both the release ZIP and `checksums.txt` before uploading the same candidate files.
+**After packaging,** acceptance verifies the ZIP contents, checks the extracted CLI for an embedded icon and matching Windows file and product versions, and exercises the extracted CLI and a Worker loopback query through a clean shutdown. The workflow verifies the report and the SHA-256 hashes of both the release ZIP and `checksums.txt` before uploading the same candidate files.
 
 | Output | Location or contents |
 | --- | --- |
