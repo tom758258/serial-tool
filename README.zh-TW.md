@@ -113,7 +113,7 @@ Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個
 
 **建置：** 測試通過後，由 `build-all.ps1` 建置兩個正式 EXE，各建置一次並寫入 `dist/windows-x64/`，再由驗收封裝為發布 ZIP。
 
-**封裝後驗證：** 驗收會比對 ZIP 內容，並執行解壓縮後的 CLI，驗證 Worker 模擬收發及正常結束。Workflow 上傳原始候選成品前，會核對報告，以及發布 ZIP 與 `checksums.txt` 兩者的 SHA-256 雜湊。
+**封裝後驗證：** 驗收會比對 ZIP 內容，確認解壓縮後的 CLI 內嵌圖示，且 Windows 檔案版本與產品版本均符合發布版本，再執行 CLI，驗證 Worker 模擬收發及正常結束。Workflow 上傳原始候選成品前，會核對報告，以及發布 ZIP 與 `checksums.txt` 兩者的 SHA-256 雜湊。
 
 | 輸出 | 位置或內容 |
 | --- | --- |

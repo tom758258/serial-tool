@@ -201,6 +201,19 @@ try {
         $zipPath = Join-Path $script:CandidateDir "serial-tool-$script:Version-windows-x64.zip"
         Expand-Archive -LiteralPath $zipPath -DestinationPath $extractDir
         $packagedCli = Join-Path $extractDir "serial-tool-$script:Version/serial-tool.exe"
+        # Count embedded icon groups directly. Explorer can supply a generic fallback.
+        Add-Type -Namespace SerialRelease -Name Icons -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+'@
+        $iconCount = [SerialRelease.Icons]::ExtractIconEx($packagedCli, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+        if ($iconCount -eq 0 -or $iconCount -eq [uint32]::MaxValue) {
+            throw "Packaged CLI has no readable embedded icon."
+        }
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($packagedCli)
+        if ($info.FileVersion -cne $script:Version -or $info.ProductVersion -cne $script:Version) {
+            throw "Packaged CLI file/product version mismatch: expected $script:Version."
+        }
         $versionText = Invoke-Checked $packagedCli @("--version")
         if ($versionText -cne "serial-tool $script:Version") { throw "Unexpected packaged CLI version." }
 
